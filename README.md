@@ -46,3 +46,7 @@ Même base Firebase et même serveur de notifications que les autres jeux. Il fa
 ## Tests
 
 `node tests/engine.test.js` puis `node tests/e2e.test.js`.
+
+## Couleurs
+Réglages > Personnalisation : « Comme le menu » (au départ), « Par défaut » (l'aspect habituel) ou une des sept couleurs (rouge, orange, jaune, vert, bleu, violet, rose), avec une teinte claire et une teinte foncée selon le thème. Le choix reste sur ce téléphone.
+La couleur change le fond et les dés. Avec les apparences Carnet et Tapis, seuls les dés changent.

@@ -231,6 +231,7 @@ body.ingame main{padding-top:max(6px,env(safe-area-inset-top))}
   </div>
   <details class="card" data-page="stats" open><summary>Statistiques</summary><div id="stats"></div><div class="row"><button id="btnStatsReset">Remettre à zéro</button></div></details>
   <div class="card" data-page="set"><h2>Apparence</h2><div class="row" role="group" aria-label="Apparence"><label class="seat"><input type="radio" name="look" value="appli"> Appli</label><label class="seat"><input type="radio" name="look" value="carnet"> Carnet</label><label class="seat"><input type="radio" name="look" value="tapis"> Tapis</label></div><div class="row" id="themeRow"><span class="grow">Thème</span><button id="btnTheme"></button></div></div>
+  <div class="card" data-page="set"><h2>Personnalisation</h2><p class="muted">Couleur du fond et des dés, sur ce téléphone. Avec Carnet ou Tapis, seuls les dés changent.</p><div id="colorPick"></div></div>
   <div class="card" data-page="set"><h2>Notifications</h2>
     <p id="pushSetRow"><label><input type="checkbox" id="pushOn">Me prévenir quand c'est à moi, même application fermée</label></p>
     <p class="muted" id="notifHint"></p>
@@ -687,6 +688,51 @@ function gamesInit(){
   refreshGames();
   setInterval(()=>{ if(!document.hidden) refreshGames(); },15000);
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden) refreshGames(); });
+}
+// ---------- Couleurs : fond de page et un élément de jeu (dés, mine, dos des cartes) ----------
+// Réglage général : menu-color. Réglage d'un jeu : <préfixe>color (absent = comme le menu, 'def' = par défaut).
+const COLORS=[
+  {id:'rouge', name:'Rouge', light:'#fbd5d5',dark:'#32111a',die:['#c62828','#fff'],   back:['#a8323c','#8d252e','#e0707a'],mine:['#4a1520','#2a0c13','#5a2430','#b0566a']},
+  {id:'orange',name:'Orange',light:'#fde0c2',dark:'#33190a',die:['#f57c00','#2a1200'],back:['#c96a14','#ac590d','#f0a050'],mine:['#4a2a10','#2b1708','#5c3a1c','#b87a44']},
+  {id:'jaune', name:'Jaune', light:'#fbeeac',dark:'#2b2506',die:['#f5c518','#2b2200'],back:['#c9a314','#ab8a0c','#f0d255'],mine:['#423a0c','#262105','#544b17','#a8973c']},
+  {id:'vert',  name:'Vert',  light:'#cdeed5',dark:'#0a2b1a',die:['#1b7f3f','#fff'],   back:['#23794a','#1b643c','#52b880'],mine:['#123a24','#0a2214','#1d4d31','#4c9a6d']},
+  {id:'bleu',  name:'Bleu',  light:'#c9defc',dark:'#0a2559',die:['#1f5fd0','#fff'],   back:['#2460c4','#1b4fa6','#6a9cf0'],mine:['#123a78','#082558','#1c4a94','#5b8be0']},
+  {id:'violet',name:'Violet',light:'#e3d4fb',dark:'#25124a',die:['#6d3cc4','#fff'],   back:['#6b41b5','#58329a','#a686e6'],mine:['#2d1a52','#180d30','#3d2869','#8266c0']},
+  {id:'rose',  name:'Rose',  light:'#fbd3e8',dark:'#3a0d2b',die:['#f06aa8','#35061f'],back:['#c4447f','#a7346a','#ee85b7'],mine:['#4d1438','#2d0b21','#62204a','#c0609a']},
+];
+const colorGet=k=>{ try{ return localStorage.getItem(k); }catch(e){ return null; } };
+const colorSet=(k,v)=>{ try{ if(v===null) localStorage.removeItem(k); else localStorage.setItem(k,v); }catch(e){} };
+const colorOf=prefix=>{ let v=colorGet(prefix+'color'); if(v===null) v=colorGet('menu-color'); return COLORS.find(c=>c.id===v)||null; };
+const colorDark=()=>{ const t=document.documentElement.getAttribute('data-theme'); return t==='dark'||(t!=='light'&&!matchMedia('(prefers-color-scheme: light)').matches); };
+// bgOk=false : le fond est laissé tel quel (apparences Carnet et Tapis du Yams).
+function paintColors(prefix,bgOk){
+  const c=colorOf(prefix), s=document.documentElement.style, bg=c&&bgOk!==false?(colorDark()?c.dark:c.light):'';
+  const set=(k,v)=>{ if(v) s.setProperty(k,v); else s.removeProperty(k); };
+  set('--bg',bg);
+  set('--die',c?c.die[0]:''); set('--pip',c?c.die[1]:'');
+  set('--back1',c?c.back[0]:''); set('--back2',c?c.back[1]:''); set('--backb',c?c.back[2]:'');
+  const m=document.querySelector('meta[name=theme-color]'); if(m&&bg) m.setAttribute('content',bg);
+}
+function colorStyles(){
+  if(document.getElementById('colorCss')) return;
+  const st=document.createElement('style'); st.id='colorCss';
+  st.textContent='.swatches{display:flex;flex-wrap:wrap;gap:8px}.swatches button{display:inline-flex;align-items:center;gap:6px;font-size:14px}.swatches i{width:16px;height:16px;border-radius:50%;border:1px solid var(--line);flex:none}.swatches button[aria-pressed=true]{outline:2px solid var(--text);outline-offset:1px;font-weight:700}'+
+    COLORS.map(c=>`svg.bo-mine-${c.id}{--bf:${c.mine[0]};--bi:${c.mine[1]};--bl:${c.mine[2]};--bs:${c.mine[3]}}`).join('');
+  document.head.appendChild(st);
+}
+function colorPicker(box,prefix,onChange){
+  colorStyles();
+  const general=prefix==='menu-', cur=colorGet(prefix+'color'), now=cur===null?(general?'def':''):cur;
+  const menu=COLORS.find(c=>c.id===colorGet('menu-color')), plain='linear-gradient(135deg,#e2e8f0 50%,#1e293b 50%)';
+  const opts=[...(general?[]:[['','Comme le menu',menu?menu.die[0]:plain]]),['def','Par défaut',plain],...COLORS.map(c=>[c.id,c.name,c.die[0]])];
+  box.className='swatches'; box.setAttribute('role','group'); box.setAttribute('aria-label','Couleur'); box.textContent='';
+  for(const [id,name,dot] of opts){
+    const b=document.createElement('button'), i=document.createElement('i'), on=id===now;
+    b.type='button'; b.dataset.color=id; b.setAttribute('aria-pressed',on); i.style.background=dot;
+    b.append(i,document.createTextNode((on?'✓ ':'')+name));
+    b.onclick=()=>{ colorSet(prefix+'color',id===''?null:id); colorPicker(box,prefix,onChange); onChange(); };
+    box.appendChild(b);
+  }
 }
 // ==== INVITE END
 // ==== INTERFACE ET RÉSEAU
@@ -1584,6 +1630,7 @@ function applyTheme(){
   $('btnTheme').textContent=THEMES.find(x=>x[0]===theme)[1];
   $('themeRow').hidden=look!=='appli';
   document.querySelectorAll('input[name=look]').forEach(i=>{ i.checked=i.value===look; });
+  paintColors(P,look==='appli');
 }
 document.querySelectorAll('input[name=look]').forEach(i=>{ i.onchange=()=>{ look=i.value; store.set(P+'look',look); applyTheme(); }; });
 $('btnTheme').onclick=()=>{ theme=THEMES[(THEMES.findIndex(x=>x[0]===theme)+1)%3][0]; store.set(P+'theme',theme); applyTheme(); };
@@ -1643,6 +1690,9 @@ $('pseudo').value=cleanName(store.get(PSEUDO));
 $('fullOpt').checked=store.get(P+'full')==='1';
 $('fullOpt').onchange=()=>store.set(P+'full',$('fullOpt').checked?'1':'0');
 $('pseudo').oninput=()=>{ store.set(PSEUDO,myName()); $('pseudoMsg').hidden=true; };
+colorPicker($('colorPick'),P,applyTheme);
+matchMedia('(prefers-color-scheme: light)').addEventListener('change',applyTheme);
+addEventListener('pageshow',e=>{ if(e.persisted){ applyTheme(); colorPicker($('colorPick'),P,applyTheme); } });
 applyTheme(); showResume(); notifInit(); renderStats(); sweepRooms(); readInvite(); gamesInit();
 
 </script>
