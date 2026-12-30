@@ -1,1 +1,48 @@
-# yams-duo
+# Yams
+
+Jeu de dés, seul, à deux ou à trois. Application web à installer sur l'écran d'accueil.
+
+## Mise en ligne
+
+1. Créer le dépôt `yams-duo` sur GitHub.
+2. « Add file », « Upload files » : déposer tous les fichiers de l'archive à la racine, puis « Commit changes ».
+3. « Settings », « Pages » : branche `main`, dossier `/ (root)`.
+4. Adresse : https://simsim-1705.github.io/yams-duo/
+
+## Règles
+
+Trois lancers par tour au plus. À la fin de chaque tour, inscrire ou barrer une case. Une case à 0 est barrée et grisée.
+
+| Case | Condition | Points |
+|---|---|---|
+| As à Six | dés du chiffre | leur total |
+| Bonus | 63 ou plus sur As à Six | 35 |
+| Brelan | 3 dés identiques | total des 5 dés |
+| Carré | 4 dés identiques | total des 5 dés |
+| Full | 3 identiques et 2 identiques | 25 |
+| Petite suite | 4 dés qui se suivent | 30 |
+| Grande suite | 5 dés qui se suivent | 40 |
+| Yam's | 5 dés identiques | 50 |
+| Chance | aucune | total des 5 dés |
+
+**Prime** : si la case Yam's de la colonne est à 50, tout nouveau Yam's inscrit dans cette colonne rapporte 50 de plus, quelle que soit la case, suites comprises. Il compte alors comme un full (25). Un Yam's barré ne donne pas de prime. Sans prime, un Yam's ne compte pas comme full.
+
+**Mode normal** : une colonne, case au choix. **Mode complet** (case à cocher avant de créer) : random, descendante (de l'As à la Chance) et montante (de la Chance à l'As). La case suivante des colonnes imposées est soulignée.
+
+## Jouer
+
+Solo, en ligne en différé (code, lien ou QR code, deux ou trois joueurs) ou en direct (deux joueurs). Toutes les parties en ligne sont listées à l'accueil. La partie solo ou en direct est unique et n'est pas écrasée par les parties en ligne.
+
+Un toucher garde ou libère un dé. Les cases en pointillés montrent les points possibles : toucher une case, puis « Inscrire ».
+
+Les dés sont tirés sur le téléphone de celui qui joue, au moment du lancer, et enregistrés aussitôt : recharger la page ne permet pas de relancer. Le jeu ne protège pas contre un joueur qui modifierait le code de sa page.
+
+**Apparence** (Réglages) : Appli (thème auto, clair ou foncé), Carnet ou Tapis. Le choix est propre à chaque téléphone.
+
+## Services
+
+Même base Firebase et même serveur de notifications que les autres jeux. Il faut les règles de `firebase-rules.json` (identiques à celles du Skyjo à trois). Une notification ne part que si l'autre n'a pas la partie à l'écran.
+
+## Tests
+
+`node tests/engine.test.js` puis `node tests/e2e.test.js`.

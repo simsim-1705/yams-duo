@@ -1,0 +1,31 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "g": {
+      "$room": {
+        ".validate": "$room.matches(/^[0-9a-f]{32}$/)",
+        ".read": true,
+        ".write": true,
+        "host": {
+          "$q": {
+            ".validate": "$q.matches(/^[0-9]{6}$/) && newData.isString() && newData.val().length < 20000"
+          }
+        },
+        "guest": {
+          "$q": {
+            ".validate": "$q.matches(/^[0-9]{6}$/) && newData.isString() && newData.val().length < 20000"
+          }
+        },
+        "third": {
+          "$q": {
+            ".validate": "$q.matches(/^[0-9]{6}$/) && newData.isString() && newData.val().length < 20000"
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}
