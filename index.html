@@ -590,12 +590,15 @@ const Presence=(()=>{
 // ---------- Plusieurs parties en ligne, listées à l'accueil ----------
 // SAVE_KEY reste la partie ouverte en dernier ; chaque partie en ligne est aussi rangée sous son identifiant.
 const peeked={}, gameKeys={};
+const gameId=()=>({'indices2-':'codenames','skyjo-':'skyjo','yams-':'yams'})[P];
 let peeking=false;
 const gamesKey=()=>P+'games'+(SLOT?'-'+SLOT:'');
 function loadGames(){ try{ return JSON.parse(store.get(gamesKey()))||{}; }catch(e){ return {}; } }
 function keepGame(rec){
   if(!rec||!rec.G||!rec.G.box||!rec.G.gid) return true;
-  const all=loadGames(); all[rec.G.gid]=rec; return store.set(gamesKey(),JSON.stringify(all));
+  const all=loadGames(); all[rec.G.gid]=rec; const ok=store.set(gamesKey(),JSON.stringify(all));
+  if(typeof Amis!=='undefined') Amis.note(gameId(),rec);
+  return ok;
 }
 // La partie en direct est mise de côté avant qu'une partie en ligne n'occupe SAVE_KEY.
 const directKey=()=>P+'direct'+(SLOT?'-'+SLOT:'');
@@ -734,6 +737,164 @@ function colorPicker(box,prefix,onChange){
     box.appendChild(b);
   }
 }
+// ---------- Contacts et invitations (commun au menu et aux jeux) ----------
+// Contacts : les joueurs des parties en ligne, notés sur ce téléphone. Une invitation est chiffrée avec
+// le code de la partie jouée ensemble, puis déposée sur le serveur d'envoi pour 24 heures.
+const Amis=(()=>{
+  const GAMES={
+    orapa:{p:'orapamine-',path:'/orapa-mine/',name:'Orapa Mine',un:'une partie d\'Orapa Mine'},
+    codenames:{p:'indices2-',path:'/codenames-duo/',name:'Codenames Duo',un:'une partie de Codenames Duo'},
+    skyjo:{p:'skyjo-',path:'/skyjo-duo/',name:'Skyjo',un:'un Skyjo'},
+    yams:{p:'yams-',path:'/yams-duo/',name:'Yams',un:'un Yams'},
+  };
+  const KEY='menu-contacts', IGNORED='menu-invit-ignorees', DAY=86400000, te=new TextEncoder(), td=new TextDecoder();
+  const read=(k,d)=>{ try{ return JSON.parse(localStorage.getItem(k))||d; }catch(e){ return d; } };
+  const write=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} };
+  const clean=s=>String(s||'').replace(/[\u0000-\u001f\u007f<>]/g,'').trim().slice(0,20);
+  const validEp=e=>typeof e==='string'&&e.length<1000&&e.startsWith('https://')?e:'';
+  const validKeys=k=>k&&/^[A-Za-z0-9_-]{80,100}$/.test(k.p256dh||'')&&/^[A-Za-z0-9_-]{16,30}$/.test(k.auth||'')?{p256dh:k.p256dh,auth:k.auth}:null;
+  const norm=c=>String(c||'').replace(/[^A-Za-z0-9]/g,'').toUpperCase();
+
+  // Note les autres joueurs d'une partie en ligne enregistrée.
+  function note(game,rec){
+    const g=rec&&rec.G; if(!g||!g.box||!g.box.code) return;
+    const table=g.seats===3, all=read(KEY,{}); let changed=false;
+    for(const them of table?['host','guest','third']:['host','guest']){
+      if(them===rec.role) continue;
+      const name=clean(table?(g.names||{})[them]:g.oppName); if(!name) continue;
+      const ep=validEp(table?(g.eps||{})[them]:g.oppPush), keys=validKeys(table?(g.epKeys||{})[them]:g.oppKeys);
+      const id=game+':'+norm(g.box.code)+':'+them, old=all[id]||{};
+      const next={id,game,code:norm(g.box.code),me:rec.role,them,name,ep:ep||old.ep||'',keys:ep&&ep!==old.ep?keys:(keys||old.keys||null),t:g.box.last||rec.t||old.t||0};
+      if(JSON.stringify(next)!==JSON.stringify(old)){ all[id]=next; changed=true; }
+    }
+    if(!changed) return;
+    const keep=Object.values(all).sort((a,b)=>b.t-a.t).slice(0,60);
+    write(KEY,Object.fromEntries(keep.map(c=>[c.id,c])));
+  }
+  function harvest(){
+    for(const [game,g] of Object.entries(GAMES)) for(const rec of Object.values(read(g.p+'games',{}))) note(game,rec);
+    for(const [code,f] of Object.entries(read('orapamine-friends',{}))) if(f&&f.role) note('orapa',{role:f.role,G:{box:{code},oppName:f.name}});
+  }
+  // Une personne par pseudo, ses parties les plus récentes d'abord.
+  function people(){
+    const by={};
+    for(const c of Object.values(read(KEY,{})).sort((a,b)=>b.t-a.t)){ const k=c.name.toLocaleLowerCase('fr'); (by[k]||(by[k]={name:c.name,list:[]})).list.push(c); }
+    return Object.values(by);
+  }
+
+  const b64=u=>{ let s=''; u.forEach(x=>s+=String.fromCharCode(x)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };
+  const unb64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+  const derived={};
+  async function derive(code,to){
+    const k=code+':'+to; if(derived[k]) return derived[k];
+    const base=await crypto.subtle.importKey('raw',te.encode(code),'PBKDF2',false,['deriveBits']);
+    const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:te.encode('invite-v1-'+to),iterations:100000},base,512));
+    return derived[k]={key:await crypto.subtle.importKey('raw',bits.slice(0,32),'AES-GCM',false,['encrypt','decrypt']),id:[...bits.slice(32,48)].map(x=>x.toString(16).padStart(2,'0')).join('')};
+  }
+  async function post(url,body){
+    const r=await fetch(url,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    return r.json();
+  }
+  async function listOf(url,code,to){
+    const d=await derive(code,to), o=await post(url,{action:'moveGet',id:d.id});
+    if(!o.ok) throw new Error(o.error||'serveur');
+    if(!o.data) return [];
+    try{
+      const raw=unb64(o.data), pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(0,12),additionalData:te.encode(d.id)},d.key,raw.slice(12));
+      const l=JSON.parse(td.decode(pt));
+      return (Array.isArray(l)?l:[]).filter(x=>x&&GAMES[x.game]&&/^[A-Z0-9]{12,20}$/.test(x.code)&&x.t>Date.now()-DAY&&x.t<Date.now()+DAY);
+    }catch(e){ return []; }
+  }
+  // Dépose l'invitation puis prévient. Renvoie true si une notification a été acceptée.
+  async function send(url,person,game,code,from){
+    const last=person.list[0], d=await derive(last.code,last.them);
+    const list=(await listOf(url,last.code,last.them)).filter(x=>x.code!==norm(code)).slice(-3);
+    list.push({game,code:norm(code),from:clean(from),t:Date.now()});
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:te.encode(d.id)},d.key,te.encode(JSON.stringify(list))));
+    const blob=new Uint8Array(12+ct.length); blob.set(iv); blob.set(ct,12);
+    const o=await post(url,{action:'movePut',id:d.id,data:b64(blob)});
+    if(!o.ok) throw new Error(o.error||'serveur');
+    // D'abord l'adresse du même jeu, puis les autres ; avec clés de préférence (texte personnalisé).
+    const score=c=>(c.game===game?2:0)+(c.keys?1:0);
+    for(const c of person.list.filter(c=>c.ep).sort((a,b)=>score(b)-score(a)||b.t-a.t).slice(0,4)){
+      try{ const r=await post(url,c.keys?{endpoint:c.ep,keys:c.keys,invite:{game,name:clean(from)}}:{endpoint:c.ep}); if(r.ok) return true; }catch(e){}
+    }
+    return false;
+  }
+  const known=code=>Object.values(GAMES).some(g=>Object.values(read(g.p+'games',{})).some(r=>r.G&&r.G.box&&norm(r.G.box.code)===code));
+  async function incoming(url){
+    const seen=new Set(), out=[], ignored=read(IGNORED,[]);
+    const mine=Object.values(read(KEY,{})).sort((a,b)=>b.t-a.t).filter(c=>{ const k=c.code+':'+c.me; if(seen.has(k)) return false; seen.add(k); return true; }).slice(0,20);
+    for(const c of mine){
+      try{ for(const x of await listOf(url,c.code,c.me)) if(!ignored.includes(x.code)&&!known(x.code)&&!out.some(y=>y.code===x.code)) out.push({game:x.game,code:x.code,from:clean(x.from)||c.name,t:x.t}); }catch(e){}
+    }
+    return out.sort((a,b)=>b.t-a.t);
+  }
+  const ignore=code=>write(IGNORED,read(IGNORED,[]).filter(c=>c!==code).concat(code).slice(-50));
+
+  function style(){
+    if(document.getElementById('amisCss')) return;
+    const s=document.createElement('style'); s.id='amisCss';
+    s.textContent='.invits{max-width:520px;margin:0 auto}.invit{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--panel);color:var(--text);border:2px solid var(--accent,#38bdf8);border-radius:14px;padding:12px;margin:0 0 12px}.invit b{flex:1 1 100%}';
+    document.head.appendChild(s);
+  }
+  let showing=false;
+  async function show(box,url){
+    if(!url||showing) return; showing=true;
+    try{
+      const list=await incoming(url), sig=list.map(x=>x.code).join();
+      if(box.dataset.sig===sig) return;
+      box.dataset.sig=sig; box.textContent=''; if(list.length) style();
+      for(const x of list){
+        const d=document.createElement('div'), t=document.createElement('b'), go=document.createElement('button'), no=document.createElement('button');
+        d.className='invit'; t.textContent=`${x.from} vous propose ${GAMES[x.game].un}.`;
+        go.textContent='Rejoindre'; go.className='main join';
+        go.onclick=()=>{ location.href=GAMES[x.game].path+location.search+'#rejoindre='+x.code; };
+        no.textContent='Ignorer'; no.onclick=()=>{ ignore(x.code); d.remove(); box.dataset.sig=''; };
+        d.append(t,go,no); box.appendChild(d);
+      }
+    } finally { showing=false; }
+  }
+  // Branchement dans un jeu : arrivée depuis le menu ou une invitation, et invitations à l'accueil.
+  function glue(o){
+    const el=id=>document.getElementById(id);
+    let pending=null;
+    function readHash(){
+      let m=/^#inviter=(.+)$/.exec(location.hash);
+      if(m){
+        let id=''; try{ id=decodeURIComponent(m[1]); }catch(e){}
+        history.replaceState(null,'',location.pathname+location.search);
+        pending=people().find(p=>p.list.some(c=>c.id===id))||null;
+        if(pending){ showPage('play'); showTab('online'); o.msg(`Invitation pour ${pending.name} : choisissez les options, puis touchez « Créer une partie ».`); }
+        return;
+      }
+      m=/^#rejoindre=([A-Z0-9]{12,20})$/.exec(location.hash);
+      if(m){
+        history.replaceState(null,'',location.pathname+location.search);
+        showPage('play'); showTab('online');
+        el('boxCodeIn').value=m[1].replace(/(.{4})(?=.)/g,'$1-');
+        el('btnBoxJoin').click();
+      }
+    }
+    async function created(code){
+      if(!pending) return;
+      const p=pending; pending=null;
+      try{
+        const told=await send(o.url,p,o.game,code,o.pseudo());
+        o.toast(told?`Invitation envoyée à ${p.name}.`:`Invitation déposée, mais ${p.name} n'a pas de notification connue : prévenez de vive voix.`);
+      }catch(e){ o.toast("L'invitation n'a pas pu être déposée : partagez le code."); }
+    }
+    const box=document.createElement('div'); box.className='invits'; el('lobby').prepend(box);
+    const refresh=()=>{ if(!document.hidden&&box.offsetParent!==undefined) show(box,o.url); };
+    addEventListener('hashchange',readHash);
+    document.addEventListener('visibilitychange',refresh);
+    setInterval(refresh,60000);
+    readHash(); refresh();
+    return {created};
+  }
+  return {GAMES,note,harvest,people,send,incoming,show,ignore,glue};
+})();
 // ==== INVITE END
 // ==== INTERFACE ET RÉSEAU
 const $=id=>document.getElementById(id);
@@ -743,7 +904,7 @@ const store={get:k=>{try{return localStorage.getItem(k);}catch(e){return null;}}
 const SLOT=new URLSearchParams(location.search).get('slot')||'';
 const SAVE_KEY=P+'save'+(SLOT?'-'+SLOT:'');
 
-const blank=()=>({gid:null,met:false,seqOut:0,lastRecv:0,outbox:[],round:0,deal:null,events:[],rem:{me:false,opp:false},seats:2,complet:false,names:{},eps:{},recv:{},early:[],votes:{},byes:{},oppName:'',sentName:'',myPush:'',oppPush:'',box:null,p2p:null,statsDone:false,lost:false});
+const blank=()=>({gid:null,met:false,seqOut:0,lastRecv:0,outbox:[],round:0,deal:null,events:[],rem:{me:false,opp:false},seats:2,complet:false,names:{},eps:{},recv:{},early:[],votes:{},byes:{},oppName:'',sentName:'',myPush:'',myPushKeys:false,oppKeys:null,epKeys:{},oppPush:'',box:null,p2p:null,statsDone:false,lost:false});
 let G=blank(), role=null, conn=null, peer=null, online=false, helloOk=false, helloSent=false, sentUpTo=Infinity, connMet=false;
 let sel=null, view=null, held=[false,false,false,false,false], seenRoll='';
 
@@ -835,7 +996,7 @@ function handleMsg(m,src){
     G.rem.opp=true; maybeRematch();
   } else if(m.t==='name'){ if(three()) G.names[src]=cleanName(m.name); else G.oppName=cleanName(m.name);
   } else if(m.t==='push'){ const ep=typeof m.ep==='string'&&m.ep.length<1000&&m.ep.startsWith('https://')?m.ep:'';
-    if(three()) G.eps[src]=ep; else G.oppPush=ep;
+    if(three()){ G.eps[src]=ep; G.epKeys=Object.assign({},G.epKeys,{[src]:m.k||null}); } else { G.oppPush=ep; G.oppKeys=m.k||null; }
   } else if(m.t==='bye'){
     if(three()){ G.byes[src]=true; if(G.box) G.box.byeRecv=others().every(r=>G.byes[r]); }
     else if(G.box) G.box.byeRecv=true;
@@ -1202,7 +1363,7 @@ $('btnBoxHost').onclick=async()=>{
   try{
     const code=boxNewCode(), d=await boxDerive(code);
     if(await fb('GET',`/g/${d.rh}/host/${pad6(1)}`)) throw new Error('code déjà pris, réessayez');
-    G.box={code,last:Date.now()}; G.gid='box-'+d.rh.slice(0,16); if(three()) post({t:'table',n:3}); else deal(); showGame(); commit(); boxStart(); boxMsg('');
+    G.box={code,last:Date.now()}; G.gid='box-'+d.rh.slice(0,16); if(three()) post({t:'table',n:3}); else deal(); showGame(); commit(); boxStart(); boxMsg(''); amisLink.created(code);
   }catch(e){ boxMsg(boxErrText(e)); }
   b.disabled=false;
 };
@@ -1260,7 +1421,7 @@ $('btnBoxBye').onclick=async()=>{
 };
 
 // ---------- Sauvegarde, reprise, export ----------
-const PERSIST=['complet','seats','names','eps','recv','early','votes','byes','oppName','sentName','gid','met','seqOut','lastRecv','outbox','round','deal','events','rem','box','p2p','statsDone','myPush','oppPush'];
+const PERSIST=['complet','seats','names','eps','recv','early','votes','byes','oppName','sentName','gid','met','seqOut','lastRecv','outbox','round','deal','events','rem','box','p2p','statsDone','myPush','oppPush','myPushKeys','oppKeys','epKeys'];
 function save(){
   if(!role||!G.gid||G.lost) return;
   const d={}; PERSIST.forEach(k=>{d[k]=G[k];});
@@ -1381,10 +1542,10 @@ function pushPing(to){
 // Annonce à l'autre joueur l'adresse à prévenir, seulement quand elle change.
 async function pushSync(){
   if(!PUSH_URL||!G.box||G.box.gone) return;
-  const gid=G.gid; let want='';
-  if(notifOn()&&pushAble()){ try{ want=(await pushSubscribe()).endpoint; }catch(e){ return; } }
+  const gid=G.gid; let want='', keys=null;
+  if(notifOn()&&pushAble()){ try{ const sub=await pushSubscribe(); want=sub.endpoint; keys=sub.toJSON?sub.toJSON().keys:null; }catch(e){ return; } }
   if(G.gid!==gid||!G.box||G.box.gone) return;
-  if(want!==(G.myPush||'')){ G.myPush=want; post({t:'push',ep:want}); commit(); }
+  if(want!==(G.myPush||'')||(want&&!G.myPushKeys)){ G.myPush=want; G.myPushKeys=!!want; post(want?{t:'push',ep:want,k:keys}:{t:'push',ep:''}); commit(); }
   pushRender();
 }
 const pushIsOn=()=>pushPref()&&!!G.myPush;
@@ -1690,6 +1851,8 @@ $('pseudo').value=cleanName(store.get(PSEUDO));
 $('fullOpt').checked=store.get(P+'full')==='1';
 $('fullOpt').onchange=()=>store.set(P+'full',$('fullOpt').checked?'1':'0');
 $('pseudo').oninput=()=>{ store.set(PSEUDO,myName()); $('pseudoMsg').hidden=true; };
+Amis.harvest();
+const amisLink=Amis.glue({game:'yams',url:PUSH_URL,msg:boxMsg,toast:showToast,pseudo:myName});
 colorPicker($('colorPick'),P,applyTheme);
 matchMedia('(prefers-color-scheme: light)').addEventListener('change',applyTheme);
 addEventListener('pageshow',e=>{ if(e.persisted){ applyTheme(); colorPicker($('colorPick'),P,applyTheme); } });

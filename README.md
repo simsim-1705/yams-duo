@@ -50,3 +50,6 @@ Même base Firebase et même serveur de notifications que les autres jeux. Il fa
 ## Couleurs
 Réglages > Personnalisation : « Comme le menu » (au départ), « Par défaut » (l'aspect habituel) ou une des sept couleurs (rouge, orange, jaune, vert, bleu, violet, rose), avec une teinte claire et une teinte foncée selon le thème. Le choix reste sur ce téléphone.
 La couleur change le fond et les dés. Avec les apparences Carnet et Tapis, seuls les dés changent.
+
+## Invitations et notifications
+On peut activer les notifications depuis le menu, et inviter un joueur déjà rencontré avec « Proposer une partie ». Après une mise à jour, déposer index.html, README.md et sw.js.
