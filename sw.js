@@ -23,6 +23,10 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   // Invitation d'un contact : la phrase est composée par le serveur d'envoi ; le toucher ouvre le menu.
   const invite = e.data ? e.data.text() : '';
+  if (/ vous a écrit\.$/.test(invite)) {
+    e.waitUntil(self.registration.showNotification('Yams', { body: invite, icon: 'icon-192.png', tag: 'message' }));
+    return;
+  }
   if (/ vous propose /.test(invite)) {
     e.waitUntil(self.registration.showNotification('Nos jeux', { body: invite, icon: 'icon-192.png', tag: 'invitation', data: { url: '/' } }));
     return;

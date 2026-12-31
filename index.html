@@ -155,7 +155,7 @@ body.ingame .top,body.ingame #splash{display:none}
 body.ingame main{padding-top:max(6px,env(safe-area-inset-top))}
 #game #statusCard{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:5px 12px;margin-bottom:6px;border-radius:12px}
 #game #sub{margin-left:auto}
-#btnPushGame{float:none;order:3;width:30px;height:30px;min-height:0;margin:0}
+#btnPushGame,html #btnChat{float:none;order:3;width:30px;height:30px;min-height:0;margin:0}
 #who{margin-bottom:6px}
 #who button{flex-direction:row;justify-content:center;gap:6px;align-items:baseline;min-height:30px;padding:2px 4px;border-radius:10px}
 #who button b{font-size:15px}
@@ -895,6 +895,96 @@ const Amis=(()=>{
   }
   return {GAMES,note,harvest,people,send,incoming,show,ignore,glue};
 })();
+// ---------- Chat des parties en ligne (commun aux jeux) ----------
+// Les messages passent par la boîte chiffrée de la partie, comme les coups. Utilise G, role, BX, post, commit, save.
+const Chat=(()=>{
+  const MAX=300, KEEP=100, PAUSE=30000;
+  let ui=null, pseudo=()=>'', drawn='';
+  const sent={};
+  const live=()=>!!(G.box&&!G.box.gone&&!G.lost);
+  const list=()=>Array.isArray(G.chat)?G.chat:[];
+  const clean=s=>String(s||'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,MAX);
+  const who=src=>String((G.seats===3?(G.names||{})[src]:G.oppName)||'Autre joueur');
+  function add(m){ G.chat=list().concat(m).slice(-KEEP); }
+  function receive(m,src){
+    const x=clean(m.x); if(!x) return;
+    add({f:src||'o',x,t:Date.now()});
+    if(!ui||ui.panel.hidden||document.hidden){ G.chatNew=(G.chatNew||0)+1; showToast(`${who(src)} : ${x.length>60?x.slice(0,60)+'…':x}`); }
+    draw();
+  }
+  function send(text){
+    const x=clean(text); if(!x||!live()) return false;
+    add({f:'me',x,t:Date.now()}); post({t:'chat',x}); commit(); draw(); return true;
+  }
+  // Appelé après le dépôt du message : prévient ceux qui n'ont pas la partie à l'écran, pas plus d'une fois par demi-minute.
+  function ping(){
+    if(!PUSH_URL||!BX) return;
+    const table=G.seats===3, rh=BX.rh;
+    const to=table?['host','guest','third'].filter(r=>r!==role):[role==='host'?'guest':'host'];
+    for(const r of to){
+      const ep=table?(G.eps||{})[r]:G.oppPush, keys=table?(G.epKeys||{})[r]:G.oppKeys;
+      if(!ep||Date.now()-(sent[ep]||0)<PAUSE) continue;
+      Presence.away(rh,r).then(a=>{
+        if(!a) return;
+        sent[ep]=Date.now();
+        return fetch(PUSH_URL,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify(keys?{endpoint:ep,keys,chat:{name:pseudo()}}:{endpoint:ep})});
+      }).catch(()=>{});
+    }
+  }
+  function draw(){
+    if(!ui) return;
+    const on=live();
+    ui.btn.hidden=!on; if(!on) ui.panel.hidden=true;
+    if(on&&!ui.panel.hidden&&!document.hidden&&G.chatNew){ G.chatNew=0; save(); }
+    const n=on?G.chatNew||0:0;
+    ui.count.hidden=!n; ui.count.textContent=n;
+    ui.btn.setAttribute('aria-label',n?`Messages, ${n} non lu${n>1?'s':''}`:'Messages');
+    if(ui.panel.hidden) return;
+    const l=list(), sig=G.gid+'|'+l.length+'|'+(l.length?l[l.length-1].t:'')+'|'+who();
+    if(sig===drawn) return;
+    drawn=sig; ui.log.textContent='';
+    if(!l.length){ const p=document.createElement('p'); p.className='chatNone'; p.textContent='Aucun message pour le moment.'; ui.log.appendChild(p); }
+    for(const m of l){
+      const d=document.createElement('div'); d.className='chatMsg'+(m.f==='me'?' mine':'');
+      const h=document.createElement('small'), t=document.createElement('span');
+      h.textContent=(m.f==='me'?'Vous':who(m.f))+', '+new Date(m.t).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+      t.textContent=m.x; d.append(h,t); ui.log.appendChild(d);
+    }
+    ui.log.scrollTop=ui.log.scrollHeight;
+  }
+  function init(o){
+    pseudo=o.pseudo;
+    const bell=document.getElementById('btnPushGame');
+    const css=document.createElement('style');
+    css.textContent=`#btnChat{position:relative;float:right;width:40px;height:40px;min-height:0;padding:0;margin:0 0 0 8px;border-radius:20px;display:flex;align-items:center;justify-content:center}#btnChat[hidden]{display:none}#btnChat b{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;border-radius:9px;background:#dc2626;color:#fff;font:700 12px/18px system-ui,sans-serif;text-align:center}
+#chat{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+#chat>div{width:100%;max-width:520px;max-height:75dvh;display:flex;flex-direction:column;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px 16px 0 0;padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
+#chat header{display:flex;justify-content:space-between;align-items:center;margin:0 0 8px}
+#chatLog{flex:1;overflow-y:auto;min-height:120px;display:flex;flex-direction:column;gap:6px}
+.chatMsg{align-self:flex-start;max-width:85%;border:1px solid var(--line);border-radius:12px;padding:6px 10px;background:var(--bg);overflow-wrap:anywhere;text-align:left}
+.chatMsg.mine{align-self:flex-end;border-color:var(--accent,#38bdf8)}
+.chatMsg small{display:block;opacity:.7;font-size:12px}
+.chatNone{opacity:.7;text-align:center}
+#chat form{display:flex;gap:8px;margin-top:8px}
+#chat input{flex:1;min-width:0;font-size:16px;text-transform:none;letter-spacing:normal;text-align:left;margin:0;width:auto;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text)}`;
+    document.head.appendChild(css);
+    const btn=document.createElement('button'), count=document.createElement('b');
+    btn.id='btnChat'; btn.type='button'; btn.className=bell.className; btn.title='Messages'; btn.hidden=true;
+    btn.innerHTML='<svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg>';
+    count.hidden=true; btn.appendChild(count); bell.after(btn);
+    const panel=document.createElement('div'); panel.id='chat'; panel.hidden=true;
+    panel.innerHTML='<div role="dialog" aria-modal="true" aria-label="Messages"><header><strong>Messages</strong><button type="button" id="chatClose">Fermer</button></header><div id="chatLog" aria-live="polite"></div><form id="chatForm" autocomplete="off"><input id="chatIn" maxlength="300" placeholder="Votre message" aria-label="Votre message" enterkeyhint="send"><button type="submit">Envoyer</button></form></div>';
+    document.body.appendChild(panel);
+    ui={btn,count,panel,log:panel.querySelector('#chatLog')};
+    const input=panel.querySelector('#chatIn');
+    btn.onclick=()=>{ document.getElementById('toast').hidden=true; panel.hidden=false; drawn=''; draw(); };
+    panel.querySelector('#chatClose').onclick=()=>{ panel.hidden=true; };
+    panel.onclick=e=>{ if(e.target===panel) panel.hidden=true; };
+    panel.querySelector('#chatForm').onsubmit=e=>{ e.preventDefault(); if(send(input.value)) input.value=''; };
+    setInterval(draw,700);
+  }
+  return {init,receive,send,ping};
+})();
 // ==== INVITE END
 // ==== INTERFACE ET RÉSEAU
 const $=id=>document.getElementById(id);
@@ -904,7 +994,7 @@ const store={get:k=>{try{return localStorage.getItem(k);}catch(e){return null;}}
 const SLOT=new URLSearchParams(location.search).get('slot')||'';
 const SAVE_KEY=P+'save'+(SLOT?'-'+SLOT:'');
 
-const blank=()=>({gid:null,met:false,seqOut:0,lastRecv:0,outbox:[],round:0,deal:null,events:[],rem:{me:false,opp:false},seats:2,complet:false,names:{},eps:{},recv:{},early:[],votes:{},byes:{},oppName:'',sentName:'',myPush:'',myPushKeys:false,oppKeys:null,epKeys:{},oppPush:'',box:null,p2p:null,statsDone:false,lost:false});
+const blank=()=>({gid:null,met:false,seqOut:0,lastRecv:0,outbox:[],round:0,deal:null,events:[],rem:{me:false,opp:false},seats:2,complet:false,names:{},eps:{},recv:{},early:[],votes:{},byes:{},oppName:'',sentName:'',myPush:'',chat:[],chatNew:0,myPushKeys:false,oppKeys:null,epKeys:{},oppPush:'',box:null,p2p:null,statsDone:false,lost:false});
 let G=blank(), role=null, conn=null, peer=null, online=false, helloOk=false, helloSent=false, sentUpTo=Infinity, connMet=false;
 let sel=null, view=null, held=[false,false,false,false,false], seenRoll='';
 
@@ -995,6 +1085,7 @@ function handleMsg(m,src){
     if(three()) G.votes[src]=true;
     G.rem.opp=true; maybeRematch();
   } else if(m.t==='name'){ if(three()) G.names[src]=cleanName(m.name); else G.oppName=cleanName(m.name);
+  } else if(m.t==='chat'){ Chat.receive(m,src);
   } else if(m.t==='push'){ const ep=typeof m.ep==='string'&&m.ep.length<1000&&m.ep.startsWith('https://')?m.ep:'';
     if(three()){ G.eps[src]=ep; G.epKeys=Object.assign({},G.epKeys,{[src]:m.k||null}); } else { G.oppPush=ep; G.oppKeys=m.k||null; }
   } else if(m.t==='bye'){
@@ -1215,6 +1306,7 @@ async function boxFlush(){
       if(BX!==me) return;
       await fb('PUT',`/g/${me.rh}/${role}/${k}`,sealed);
       if(e.p.ping) pushPing(e.p.ping);
+      if(e.p.t==='chat') Chat.ping();
       if(BX!==me) return;
       G.outbox=G.outbox.filter(x=>x.q!==e.q); G.box.last=Date.now(); me.err=null; save();
     }
@@ -1421,7 +1513,7 @@ $('btnBoxBye').onclick=async()=>{
 };
 
 // ---------- Sauvegarde, reprise, export ----------
-const PERSIST=['complet','seats','names','eps','recv','early','votes','byes','oppName','sentName','gid','met','seqOut','lastRecv','outbox','round','deal','events','rem','box','p2p','statsDone','myPush','oppPush','myPushKeys','oppKeys','epKeys'];
+const PERSIST=['complet','seats','names','eps','recv','early','votes','byes','oppName','sentName','gid','met','seqOut','lastRecv','outbox','round','deal','events','rem','box','p2p','statsDone','myPush','oppPush','chat','chatNew','myPushKeys','oppKeys','epKeys'];
 function save(){
   if(!role||!G.gid||G.lost) return;
   const d={}; PERSIST.forEach(k=>{d[k]=G[k];});
@@ -1851,6 +1943,7 @@ $('pseudo').value=cleanName(store.get(PSEUDO));
 $('fullOpt').checked=store.get(P+'full')==='1';
 $('fullOpt').onchange=()=>store.set(P+'full',$('fullOpt').checked?'1':'0');
 $('pseudo').oninput=()=>{ store.set(PSEUDO,myName()); $('pseudoMsg').hidden=true; };
+Chat.init({pseudo:myName});
 Amis.harvest();
 const amisLink=Amis.glue({game:'yams',url:PUSH_URL,msg:boxMsg,toast:showToast,pseudo:myName});
 colorPicker($('colorPick'),P,applyTheme);

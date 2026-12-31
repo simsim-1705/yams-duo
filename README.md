@@ -53,3 +53,6 @@ La couleur change le fond et les dés. Avec les apparences Carnet et Tapis, seul
 
 ## Invitations et notifications
 On peut activer les notifications depuis le menu, et inviter un joueur déjà rencontré avec « Proposer une partie ». Après une mise à jour, déposer index.html, README.md et sw.js.
+
+## Messages
+Dans une partie en ligne avec code, le bouton bulle ouvre la conversation (300 caractères par message, 100 gardés). Elle est chiffrée comme les coups et disparaît avec la partie. Les deux joueurs doivent avoir la version à jour. La notification « X vous a écrit » demande les notifications activées et le script du serveur d'envoi à jour (fichier worker.js du dépôt orapa-push).
