@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<meta name="build" content="940a933f">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f172a" id="themeColor">
 <meta name="mobile-web-app-capable" content="yes">
@@ -169,7 +170,7 @@ body.ingame main{padding-top:max(6px,env(safe-area-inset-top))}
 #dice .die b{bottom:-14px;font-size:9px}
 #trayBtns button{min-height:40px;padding:6px}
 #hint{font-size:11px}
-#lastBanner{margin-bottom:6px;font-size:12px}
+#lastBanner{margin-bottom:6px;font-size:12px;padding:2px 10px}
 @media (prefers-reduced-motion:no-preference){
   #dice .die.spin{animation:roll .35s ease-out}
   @keyframes roll{from{transform:rotate(-200deg) scale(.6)}to{transform:none}}
@@ -192,6 +193,7 @@ body.ingame main{padding-top:max(6px,env(safe-area-inset-top))}
     <h2>Partie en direct</h2><p id="resumeInfo"></p>
     <div class="row"><button class="main" id="btnResume">Reprendre la partie</button><button id="btnDropSave">Supprimer</button></div>
   </div>
+  <div class="card" data-page="home" id="dailyCard"><h2 id="dailyTitle">Défi du jour</h2><p id="dailyInfo" style="margin:0 0 8px"></p><div class="row"><button class="main" id="btnDaily"></button><button id="btnDailyShare" hidden>Partager</button></div></div>
   <div class="card hero" data-page="home">
     <div class="heroLab">Seul, à deux ou à trois</div>
     <div class="heroTitle">Cinq dés, trois lancers</div>
@@ -232,11 +234,12 @@ body.ingame main{padding-top:max(6px,env(safe-area-inset-top))}
   <details class="card" data-page="stats" open><summary>Statistiques</summary><div id="stats"></div><div class="row"><button id="btnStatsReset">Remettre à zéro</button></div></details>
   <div class="card" data-page="set"><h2>Apparence</h2><div class="row" role="group" aria-label="Apparence"><label class="seat"><input type="radio" name="look" value="appli"> Appli</label><label class="seat"><input type="radio" name="look" value="carnet"> Carnet</label><label class="seat"><input type="radio" name="look" value="tapis"> Tapis</label></div><div class="row" id="themeRow"><span class="grow">Thème</span><button id="btnTheme"></button></div></div>
   <div class="card" data-page="set"><h2>Personnalisation</h2><p class="muted">Couleur du fond et des dés, sur ce téléphone. Avec Carnet ou Tapis, seuls les dés changent.</p><div id="colorPick"></div></div>
+  <div class="card" data-page="set"><h2>Sons</h2><label><input type="checkbox" id="sonOn">Sons du jeu</label></div>
   <div class="card" data-page="set"><h2>Notifications</h2>
     <p id="pushSetRow"><label><input type="checkbox" id="pushOn">Me prévenir quand c'est à moi, même application fermée</label></p>
     <p class="muted" id="notifHint"></p>
   </div>
-  <div class="card" data-page="set"><h2>Aide</h2><button id="btnHelp2">Règles et commandes</button></div>
+  <div class="card" data-page="set"><h2>Aide</h2><div class="row"><button id="btnHelp2">Règles et commandes</button><button id="btnTuto">Tutoriel</button></div></div>
   <details class="card" id="backupCard" data-page="set"><summary>Importer ou exporter une sauvegarde</summary>
     <p class="muted">Pour passer une partie sur un autre appareil.</p>
     <div class="row"><button id="btnExport">Exporter</button><button id="btnExportCopy">Copier le texte</button></div>
@@ -259,7 +262,7 @@ body.ingame main{padding-top:max(6px,env(safe-area-inset-top))}
   <div id="board" hidden>
     <div class="card hero" id="endCard" hidden>
       <div class="heroTitle" id="endTitle"></div><p class="heroText" id="endTxt"></p>
-      <button class="heroBtn" id="btnRematch">Revanche</button>
+      <button class="heroBtn" id="btnRematch">Revanche</button><button class="heroBtn" id="btnEndShare" hidden>Copier pour Slack</button>
     </div>
     <div id="who"></div>
     <div id="lastBanner" class="card" role="status" hidden></div>
@@ -304,6 +307,7 @@ body.ingame main{padding-top:max(6px,env(safe-area-inset-top))}
   <p><b>Brelan et carré</b> : total des cinq dés. <b>Full</b> : 25. <b>Petite suite</b> (4 dés qui se suivent) : 30. <b>Grande suite</b> (5) : 40. <b>Yam's</b> : 50. <b>Chance</b> : total des dés.</p>
   <p><b>Prime</b> : si la case Yam's de la colonne est déjà à 50, tout nouveau Yam's inscrit dans cette colonne rapporte 50 de plus, même sur une case à 0. Il compte alors comme un full. Un Yam's barré ne donne pas de prime.</p>
   <p><b>Mode complet</b> : trois colonnes. Random : case au choix. Descendante : de l'As à la Chance. Montante : de la Chance à l'As. La case suivante est soulignée.</p>
+  <p><b>Défi du jour</b> : seul, une grille par jour. Le même lancer donne les mêmes dés à tout le monde ; le score se partage sans dévoiler les dés.</p>
   <p><b>À trois</b> (en ligne seulement) : choisissez « 3 » avant de créer, partagez le code, puis lancez quand les trois pseudos sont là.</p>
   <button class="main" id="helpClose">Fermer</button>
 </div></div>
@@ -342,6 +346,13 @@ function points(row,d,joker){
     case YAMS: return max===5?50:0;
     default: return sum;
   }
+}
+// Défi du jour : le dé i du lancer l au tour t est le même pour tout le monde, quels que soient les dés gardés.
+function dailyDie(day,t,l,i){
+  const k=`yams-defi-v1-${day}-${t}-${l}-${i}`; let h=2166136261>>>0;
+  for(let j=0;j<k.length;j++){ h^=k.charCodeAt(j); h=Math.imul(h,16777619)>>>0; }
+  h=(h+0x6D2B79F5)>>>0; let x=Math.imul(h^(h>>>15),h|1); x^=x+Math.imul(x^(x>>>7),x|61);
+  return 1+Math.floor(((x^(x>>>14))>>>0)/4294967296*6);
 }
 function initState(deal){
   const n=deal.n===1||deal.n===3?deal.n:2, roles=ALL.slice(0,n), cols=deal.m?['r','d','m']:['r'];
@@ -602,12 +613,12 @@ function keepGame(rec){
 }
 // La partie en direct est mise de côté avant qu'une partie en ligne n'occupe SAVE_KEY.
 const directKey=()=>P+'direct'+(SLOT?'-'+SLOT:'');
-function stashDirect(){ const c=loadSave(); if(c&&!c.G.box) store.set(directKey(),JSON.stringify(c)); }
+function stashDirect(){ const c=loadSave(); if(c&&!c.G.box&&!c.G.daily) store.set(directKey(),JSON.stringify(c)); }
 function loadDirect(){
-  const c=loadSave(); if(c&&!c.G.box) return c;
+  const c=loadSave(); if(c&&!c.G.box&&!c.G.daily) return c;
   try{ const s=JSON.parse(store.get(directKey())); return s&&s.G&&s.role?s:null; }catch(e){ return null; }
 }
-function dropDirect(){ const c=loadSave(); if(c&&!c.G.box) store.del(SAVE_KEY); store.del(directKey()); }
+function dropDirect(){ const c=loadSave(); if(c&&!c.G.box&&!c.G.daily) store.del(SAVE_KEY); store.del(directKey()); }
 const gameDerive=async code=>gameKeys[code]||(gameKeys[code]=await boxDerive(code));
 const gameOthers=rec=>(rec.G.seats===3?['host','guest','third']:['host','guest']).filter(r=>r!==rec.role);
 // Lit sans les consommer les messages en attente : ils restent à traiter à la reprise.
@@ -644,6 +655,11 @@ function gameStatus(rec,info){
   if(s.phase==='end') return rematch&&!(g.rem&&g.rem.me)?{text:'À vous : revanche proposée',mine:true,name}:{text:'Terminée',name};
   return needs(s,me)?{text:'À vous',mine:true,name}:{text:'En attente',name};
 }
+function resumeGame(gid){
+  if(!needPseudo()) return;
+  const r=loadGames()[gid]; if(!r||r.version!==VERSION) return;
+  stashDirect(); store.set(SAVE_KEY,JSON.stringify(r)); restore(r);
+}
 function renderGames(){
   const card=$('gamesCard'), list=$('gamesList'), all=Object.values(loadGames()).sort((a,b)=>(b.G.box.last||b.t)-(a.G.box.last||a.t));
   card.hidden=!all.length; list.textContent='';
@@ -659,7 +675,7 @@ function renderGames(){
     info.append(title,badge,when);
     const go=document.createElement('button'); go.className='main'; go.textContent='Reprendre';
     go.disabled=rec.version!==VERSION;
-    go.onclick=()=>{ if(!needPseudo()) return; const r=loadGames()[g.gid]; if(!r) return; stashDirect(); store.set(SAVE_KEY,JSON.stringify(r)); restore(r); };
+    go.onclick=()=>resumeGame(g.gid);
     const del=document.createElement('button'); del.textContent='Supprimer'; del.onclick=()=>removeGame(rec);
     row.append(info,go,del); list.appendChild(row);
   }
@@ -856,6 +872,7 @@ const Amis=(()=>{
       }
     } finally { showing=false; }
   }
+  const names=l=>l.map(p=>p.name).join(' et ');
   // Branchement dans un jeu : arrivée depuis le menu ou une invitation, et invitations à l'accueil.
   function glue(o){
     const el=id=>document.getElementById(id);
@@ -863,10 +880,15 @@ const Amis=(()=>{
     function readHash(){
       let m=/^#inviter=(.+)$/.exec(location.hash);
       if(m){
-        let id=''; try{ id=decodeURIComponent(m[1]); }catch(e){}
+        let ids=[]; try{ ids=decodeURIComponent(m[1]).split(',').slice(0,2); }catch(e){}
         history.replaceState(null,'',location.pathname+location.search);
-        pending=people().find(p=>p.list.some(c=>c.id===id))||null;
-        if(pending){ showPage('play'); showTab('online'); o.msg(`Invitation pour ${pending.name} : choisissez les options, puis touchez « Créer une partie ».`); }
+        const all=people(), found=ids.map(id=>all.find(p=>p.list.some(c=>c.id===id))).filter(Boolean);
+        pending=found.length?found:null;
+        if(pending){
+          showPage('play'); showTab('online');
+          const seats=document.querySelector(`input[name=seats][value="${found.length+1}"]`); if(seats) seats.checked=true;
+          o.msg(`Invitation pour ${names(pending)} : choisissez les options, puis touchez « Créer une partie ».`);
+        }
         return;
       }
       m=/^#rejoindre=([A-Z0-9]{12,20})$/.exec(location.hash);
@@ -879,11 +901,11 @@ const Amis=(()=>{
     }
     async function created(code){
       if(!pending) return;
-      const p=pending; pending=null;
-      try{
-        const told=await send(o.url,p,o.game,code,o.pseudo());
-        o.toast(told?`Invitation envoyée à ${p.name}.`:`Invitation déposée, mais ${p.name} n'a pas de notification connue : prévenez de vive voix.`);
-      }catch(e){ o.toast("L'invitation n'a pas pu être déposée : partagez le code."); }
+      const list=pending, told=[], mute=[], failed=[]; pending=null;
+      for(const p of list){ try{ (await send(o.url,p,o.game,code,o.pseudo())?told:mute).push(p); }catch(e){ failed.push(p); } }
+      o.toast([told.length&&`Invitation envoyée à ${names(told)}.`,
+        mute.length&&`Invitation déposée, mais pas de notification connue pour ${names(mute)} : prévenez de vive voix.`,
+        failed.length&&`Invitation non déposée pour ${names(failed)} : partagez le code.`].filter(Boolean).join(' '));
     }
     const box=document.createElement('div'); box.className='invits'; el('lobby').prepend(box);
     const refresh=()=>{ if(!document.hidden&&box.offsetParent!==undefined) show(box,o.url); };
@@ -898,7 +920,7 @@ const Amis=(()=>{
 // ---------- Chat des parties en ligne (commun aux jeux) ----------
 // Les messages passent par la boîte chiffrée de la partie, comme les coups. Utilise G, role, BX, post, commit, save.
 const Chat=(()=>{
-  const MAX=300, KEEP=100, PAUSE=30000;
+  const MAX=300, KEEP=100, PAUSE=30000, QUICK=['👍','😂','😱','👏','😡','❤️'];
   let ui=null, pseudo=()=>'', drawn='';
   const sent={};
   const live=()=>!!(G.box&&!G.box.gone&&!G.lost);
@@ -924,13 +946,15 @@ const Chat=(()=>{
     for(const r of to){
       const ep=table?(G.eps||{})[r]:G.oppPush, keys=table?(G.epKeys||{})[r]:G.oppKeys;
       if(!ep||Date.now()-(sent[ep]||0)<PAUSE) continue;
-      Presence.away(rh,r).then(a=>{
+      const gid=G.gid;
+      Presence.away(rh,r).then(async a=>{
         if(!a) return;
         sent[ep]=Date.now();
-        return fetch(PUSH_URL,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify(keys?{endpoint:ep,keys,chat:{name:pseudo()}}:{endpoint:ep})});
+        return fetch(PUSH_URL,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify(keys?{endpoint:ep,keys,chat:{name:pseudo(),id:await partieTag(gid)}}:{endpoint:ep})});
       }).catch(()=>{});
     }
   }
+  const EMO=/^(?:\p{Extended_Pictographic}[\uFE0F\u200D]*){1,3}$/u;
   function draw(){
     if(!ui) return;
     const on=live();
@@ -948,10 +972,11 @@ const Chat=(()=>{
       const d=document.createElement('div'); d.className='chatMsg'+(m.f==='me'?' mine':'');
       const h=document.createElement('small'), t=document.createElement('span');
       h.textContent=(m.f==='me'?'Vous':who(m.f))+', '+new Date(m.t).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
-      t.textContent=m.x; d.append(h,t); ui.log.appendChild(d);
+      t.textContent=m.x; if(EMO.test(m.x)) t.className='big'; d.append(h,t); ui.log.appendChild(d);
     }
     ui.log.scrollTop=ui.log.scrollHeight;
   }
+  function open(){ if(!ui||!live()) return; document.getElementById('toast').hidden=true; ui.panel.hidden=false; drawn=''; draw(); if(ui.fit) ui.fit(); }
   function init(o){
     pseudo=o.pseudo;
     const bell=document.getElementById('btnPushGame');
@@ -964,7 +989,9 @@ const Chat=(()=>{
 .chatMsg{align-self:flex-start;max-width:85%;border:1px solid var(--line);border-radius:12px;padding:6px 10px;background:var(--bg);overflow-wrap:anywhere;text-align:left}
 .chatMsg.mine{align-self:flex-end;border-color:var(--accent,#38bdf8)}
 .chatMsg small{display:block;opacity:.7;font-size:12px}
+.chatMsg .big{font-size:30px;line-height:1.2}
 .chatNone{opacity:.7;text-align:center}
+#chatQuick{display:flex;gap:6px;margin-top:8px}#chatQuick button{flex:1;min-width:0;padding:0;height:38px;font-size:20px}
 #chat form{display:flex;gap:8px;margin-top:8px}
 #chat input{flex:1;min-width:0;font-size:16px;text-transform:none;letter-spacing:normal;text-align:left;margin:0;width:auto;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text)}`;
     document.head.appendChild(css);
@@ -973,17 +1000,294 @@ const Chat=(()=>{
     btn.innerHTML='<svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg>';
     count.hidden=true; btn.appendChild(count); bell.after(btn);
     const panel=document.createElement('div'); panel.id='chat'; panel.hidden=true;
-    panel.innerHTML='<div role="dialog" aria-modal="true" aria-label="Messages"><header><strong>Messages</strong><button type="button" id="chatClose">Fermer</button></header><div id="chatLog" aria-live="polite"></div><form id="chatForm" autocomplete="off"><input id="chatIn" maxlength="300" placeholder="Votre message" aria-label="Votre message" enterkeyhint="send"><button type="submit">Envoyer</button></form></div>';
+    panel.innerHTML='<div role="dialog" aria-modal="true" aria-label="Messages"><header><strong>Messages</strong><button type="button" id="chatClose">Fermer</button></header><div id="chatLog" aria-live="polite"></div><div id="chatQuick" role="group" aria-label="Réactions rapides"></div><form id="chatForm" autocomplete="off"><input id="chatIn" maxlength="300" placeholder="Votre message" aria-label="Votre message" enterkeyhint="send"><button type="submit">Envoyer</button></form></div>';
     document.body.appendChild(panel);
     ui={btn,count,panel,log:panel.querySelector('#chatLog')};
     const input=panel.querySelector('#chatIn');
-    btn.onclick=()=>{ document.getElementById('toast').hidden=true; panel.hidden=false; drawn=''; draw(); };
+    for(const q of QUICK){ const b=document.createElement('button'); b.type='button'; b.textContent=q; b.setAttribute('aria-label','Envoyer '+q); b.onclick=()=>send(q); panel.querySelector('#chatQuick').appendChild(b); }
+    btn.onclick=open;
+    // Le clavier du téléphone réduit la zone visible sans déplacer le panneau : on le cale dessus.
+    const vv=window.visualViewport;
+    if(vv){ const fit=()=>{ if(panel.hidden) return; panel.style.top=vv.offsetTop+'px'; panel.style.bottom='auto'; panel.style.height=vv.height+'px'; panel.firstChild.style.maxHeight=Math.round(vv.height*(vv.height<500?.98:.75))+'px'; ui.log.scrollTop=ui.log.scrollHeight; }; vv.addEventListener('resize',fit); vv.addEventListener('scroll',fit); input.addEventListener('focus',()=>setTimeout(fit,300)); ui.fit=fit; }
     panel.querySelector('#chatClose').onclick=()=>{ panel.hidden=true; };
     panel.onclick=e=>{ if(e.target===panel) panel.hidden=true; };
     panel.querySelector('#chatForm').onsubmit=e=>{ e.preventDefault(); if(send(input.value)) input.value=''; };
     setInterval(draw,700);
   }
-  return {init,receive,send,ping};
+  return {init,receive,send,ping,open};
+})();
+// ---------- Suivi des parties à distance (commun aux jeux) ----------
+// Notification qui nomme le joueur et le jeu, ouverture directe d'une partie, relance, pastille, nouvelle version.
+const KEEP_DAYS=30;   // une partie en ligne sans activité est gardée 30 jours
+// Repère d'une partie pour les notifications : dérivé de son identifiant, il ne permet pas de retrouver la salle.
+const partieTags={};
+async function partieTag(gid){
+  if(!partieTags[gid]){
+    const h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('partie:'+gid)));
+    partieTags[gid]=[...h.slice(0,6)].map(x=>x.toString(16).padStart(2,'0')).join('');
+  }
+  return partieTags[gid];
+}
+// Pastille sur l'icône : la liste des parties où c'est à moi, partagée entre le menu, les jeux et leurs service workers.
+const Pastille=(()=>{
+  const KEY='/pastille.json';
+  let queue=Promise.resolve();
+  const run=fn=>queue=queue.then(async()=>{
+    if(!('caches' in window)) return;
+    const c=await caches.open('jeux-pastille'), r=await c.match(KEY);
+    let old=[]; try{ old=r?await r.json():[]; }catch(e){}
+    const next=[...new Set(fn(Array.isArray(old)?old:[]))];
+    if(next.join()===old.join()) return;
+    await c.put(KEY,new Response(JSON.stringify(next)));
+    if(navigator.setAppBadge) await (next.length?navigator.setAppBadge(next.length):navigator.clearAppBadge());
+  }).catch(()=>{});
+  return {
+    mark:(tag,on)=>run(l=>on?[...l,tag]:l.filter(x=>x!==tag)),
+    replace:tags=>run(()=>tags),
+  };
+})();
+// Compare le numéro de construction de la page à celui du site ; ne recharge jamais sans un toucher.
+const MiseAJour=(()=>{
+  const RE=/<meta name="build" content="([0-9a-f]{8})">/;
+  let last=0, refused='';
+  const mine=()=>{ const m=document.querySelector('meta[name=build]'); return m?m.content:''; };
+  async function check(before){
+    if(document.hidden||!/^[0-9a-f]{8}$/.test(mine())||Date.now()-last<60000) return;
+    last=Date.now();
+    try{
+      const r=await fetch(location.pathname.replace(/[^/]*$/,'')+'index.html',{headers:{Range:'bytes=0-1023'},cache:'no-store'});
+      const m=r.ok&&RE.exec(await r.text());
+      if(m&&m[1]!==mine()&&m[1]!==refused) show(m[1],before);
+    }catch(e){}
+  }
+  function show(build,before){
+    if(document.getElementById('maj')) return;
+    const d=document.createElement('div'); d.id='maj'; d.setAttribute('role','status');
+    d.style.cssText='position:fixed;left:8px;right:8px;top:max(8px,env(safe-area-inset-top));z-index:85;max-width:520px;margin:0 auto;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:14px;background:var(--panel);color:var(--text);border:2px solid var(--accent,#38bdf8);box-shadow:0 6px 20px rgba(0,0,0,.35)';
+    const t=document.createElement('span'), go=document.createElement('button'), no=document.createElement('button');
+    t.textContent='Nouvelle version disponible'; t.style.flex='1'; go.textContent='Recharger'; go.className='main'; no.textContent='Plus tard';
+    no.onclick=()=>{ refused=build; d.remove(); };
+    go.onclick=async()=>{ go.disabled=true; try{ await fetch(location.pathname,{cache:'reload'}); }catch(e){} if(before) before(); location.reload(); };
+    d.append(t,go,no); document.body.appendChild(d);
+  }
+  function init(before){
+    check(before); setInterval(()=>check(before),600000);
+    document.addEventListener('visibilitychange',()=>check(before));
+  }
+  return {init,check:b=>{ last=0; return check(b); }};
+})();
+const Suivi=(()=>{
+  const H=3600000;
+  let o=null, btn=null, marked='';
+  // Envoi par le serveur ; sans les clés du téléphone d'en face, la notification reste générique.
+  async function send(ep,keys,kind){
+    const body=keys?{endpoint:ep,keys,turn:{game:o.game,kind,name:o.pseudo(),id:await partieTag(G.gid)}}:{endpoint:ep};
+    return (await fetch(o.url,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+  }
+  async function find(id){
+    for(const rec of Object.values(o.games())){ const gid=rec.G.gid; if(gid===id||await partieTag(gid)===id) return rec; }
+    return null;
+  }
+  async function open(id,chat){
+    const rec=await find(id);
+    if(!rec){ o.toast("Cette partie n'est plus sur ce téléphone."); return; }
+    if(o.inGame()){
+      if(G.gid===rec.G.gid){ if(chat) Chat.open(); return; }
+      if(!G.box&&o.live()){ o.toast('Une partie en ligne vous attend.'); return; }
+      history.replaceState(null,'',location.pathname+location.search+'#ouvrir='+id+(chat?'&chat':'')); location.reload(); return;
+    }
+    o.resume(rec); if(chat&&o.inGame()) Chat.open();
+  }
+  function readHash(){
+    const m=/^#ouvrir=([a-z0-9-]{8,40})(&chat)?$/.exec(location.hash); if(!m) return;
+    history.replaceState(null,'',location.pathname+location.search);
+    open(m[1],!!m[2]);
+  }
+  // Au-delà de 12 h sans coup, une relance par jour.
+  function tick(){
+    if(!btn) return;
+    const w=o.inGame()&&G.box&&!G.box.gone&&!G.lost?o.waiting():null, now=Date.now();
+    const to=w&&w.to.filter(x=>x.ep)||[], show=to.length>0&&now-w.since>12*H&&now-(G.nudged||0)>24*H;
+    btn.hidden=!show; if(show) btn.textContent='Relancer '+to.map(x=>x.name).join(' et ');
+    btn.onclick=async()=>{
+      btn.disabled=true; let ok=0;
+      for(const x of to){ try{ if((await send(x.ep,x.keys,'nudge')).ok) ok++; }catch(e){} }
+      btn.disabled=false;
+      if(ok){ G.nudged=Date.now(); save(); btn.hidden=true; o.toast('Relance envoyée.'); }
+      else o.toast("La relance n'est pas partie : notification refusée ou réseau absent.");
+    };
+    if(o.inGame()&&G.box&&G.gid){
+      const mine=!G.box.gone&&o.mine(), sig=G.gid+mine;
+      if(sig!==marked){ marked=sig; partieTag(G.gid).then(t=>Pastille.mark(t,mine)); }
+    }
+  }
+  function init(x){
+    o=x;
+    btn=document.createElement('button'); btn.id='btnNudge'; btn.type='button'; btn.hidden=true; btn.style.cssText='display:block;width:100%;margin:0 0 12px';
+    document.getElementById('statusCard').after(btn);
+    setInterval(tick,1000); tick();
+    addEventListener('hashchange',readHash); readHash();
+    if(navigator.serviceWorker) navigator.serviceWorker.addEventListener('message',e=>{ if(e.data&&e.data.ouvrir) open(String(e.data.ouvrir),!!e.data.chat); });
+    const close=()=>{ if(!document.hidden&&navigator.serviceWorker&&navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(r=>r&&r.getNotifications&&r.getNotifications()).then(l=>(l||[]).forEach(n=>{ if(/turn|message/.test(n.tag)) n.close(); })).catch(()=>{}); };
+    document.addEventListener('visibilitychange',close); close();
+    // Après un rechargement, on revient dans la partie en ligne affichée.
+    MiseAJour.init(()=>{ save(); if(o.inGame()&&G.box&&!G.box.gone) history.replaceState(null,'',location.pathname+location.search+'#ouvrir='+G.gid); });
+  }
+  return {init,send,open,tick};
+})();
+// ---------- Sons (Skyjo, Yams, Codenames) : synthétisés sur place, sans fichier ----------
+const Sons=(()=>{
+  let ctx=null, key='', late=0;
+  const on=()=>{ try{ return localStorage.getItem(key)!=='0'; }catch(e){ return true; } };
+  // Sur téléphone, l'audio n'est permis qu'après un toucher, et se coupe après un passage en arrière-plan.
+  function wake(){
+    if(!on()) return;
+    try{
+      if(!ctx) ctx=new (window.AudioContext||window.webkitAudioContext)();
+      const then=()=>{ if(late&&ctx.state==='running'){ const recent=Date.now()-late<60000; late=0; if(recent) play('tour'); } };
+      if(ctx.state!=='running') ctx.resume().then(then).catch(()=>{}); else then();
+    }catch(e){}
+  }
+  function note(f,at,len,vol,type){
+    const t=ctx.currentTime+at, o=ctx.createOscillator(), g=ctx.createGain();
+    o.type=type||'sine'; o.frequency.value=f;
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol||.15,t+.015); g.gain.exponentialRampToValueAtTime(.001,t+len);
+    o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t+len+.03);
+  }
+  function noise(at,len,freq,vol){
+    const n=Math.ceil(ctx.sampleRate*len), b=ctx.createBuffer(1,n,ctx.sampleRate), d=b.getChannelData(0);
+    for(let i=0;i<n;i++) d[i]=(Math.random()*2-1)*(1-i/n);
+    const s=ctx.createBufferSource(), f=ctx.createBiquadFilter(), g=ctx.createGain();
+    s.buffer=b; f.type='bandpass'; f.frequency.value=freq; f.Q.value=1.2; g.gain.value=vol;
+    s.connect(f); f.connect(g); g.connect(ctx.destination); s.start(ctx.currentTime+at);
+  }
+  const LIST={
+    tour:()=>{ note(660,0,.22,.18); note(880,.16,.22,.18); },
+    des:()=>{ for(let i=0;i<6;i++) noise(i*.055+Math.random()*.02,.05,1400+Math.random()*1400,.5); },
+    carte:()=>noise(0,.12,2600,.35),
+    ecrit:()=>{ note(520,0,.1,.1,'triangle'); note(700,.07,.12,.1,'triangle'); },
+    bien:()=>{ note(660,0,.16,.14,'triangle'); note(880,.1,.16,.14,'triangle'); note(1175,.2,.25,.14,'triangle'); },
+    rate:()=>{ note(230,0,.18,.14,'triangle'); note(180,.13,.26,.14,'triangle'); },
+    gagne:()=>[523,659,784,1047].forEach((f,i)=>note(f,i*.13,.32,.16,'triangle')),
+    perdu:()=>[392,330,262].forEach((f,i)=>note(f,i*.17,.34,.14,'triangle')),
+  };
+  function play(name){
+    if(!on()||!LIST[name]) return;
+    if(!ctx||ctx.state!=='running'){ if(name==='tour') late=Date.now(); return; }
+    played.push(name); if(played.length>30) played.shift();
+    try{ LIST[name](); }catch(e){}
+  }
+  const played=[];
+  function init(prefix,box){
+    key=prefix+'son'; box.checked=on();
+    box.onchange=()=>{ try{ localStorage.setItem(key,box.checked?'1':'0'); }catch(e){} if(box.checked){ wake(); setTimeout(()=>play('ecrit'),80); } };
+    for(const ev of ['click','touchend','keydown']) document.addEventListener(ev,wake,{passive:true});
+  }
+  return {init,play,played};
+})();
+// ---------- Revoir le dernier coup des autres, dans le bandeau ----------
+const Revoir=(()=>{
+  let timers=[], shown='';
+  function css(){
+    if(document.getElementById('rvCss')) return;
+    const s=document.createElement('style'); s.id='rvCss';
+    s.textContent='.rv{display:flex;align-items:center;gap:8px;min-height:28px}.rv .rvT{flex:1;min-width:0;white-space:pre-line}.rv.play .rvT{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rv .rvS{display:none;flex:1;min-width:0;align-items:center;gap:5px;flex-wrap:wrap}.rv.play .rvS{display:flex}.rv .rvS b{font-weight:600}.rv button{flex:none;min-height:28px;height:28px;width:28px;padding:0;border-radius:14px;font-size:15px;line-height:1}'
+      +'.rvD{display:inline-grid;grid-template-columns:repeat(3,1fr);place-items:center;width:22px;height:22px;padding:3px;border-radius:5px;background:var(--die,#fff);border:1px solid var(--line)}.rvD i{width:4px;height:4px;border-radius:50%}.rvD i.on{background:var(--pip,#1c2744)}.rvD.k{outline:2px solid var(--accent)}.rv .rvC{width:24px;height:28px;min-height:0;font-size:13px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center}';
+    document.head.appendChild(s);
+  }
+  const calm=()=>{ try{ return matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){ return false; } };
+  // sig : identité du coup ; steps : fragments HTML sûrs, montrés l'un après l'autre ; text : la phrase finale.
+  function show(box,sig,steps,text){
+    css();
+    if(box.dataset.rv===sig&&box.firstChild&&box.querySelector('.rvT').textContent===text) return;
+    box.dataset.rv=sig; box.textContent=''; stop();
+    const d=document.createElement('div'), s=document.createElement('div'), t=document.createElement('span'), b=document.createElement('button');
+    d.className='rv'; s.className='rvS'; s.setAttribute('aria-hidden','true'); t.className='rvT'; t.textContent=text;
+    b.type='button'; b.textContent='↻'; b.setAttribute('aria-label','Revoir le dernier coup'); b.title='Revoir'; b.className='rvB';
+    d.append(s,t,b); box.appendChild(d);
+    const play=()=>{
+      stop(); d.classList.add('play'); s.innerHTML=steps[0];
+      const wait=calm()?1600:1100;
+      steps.slice(1).forEach((h,i)=>timers.push(setTimeout(()=>{ s.innerHTML=h; },wait*(i+1))));
+      timers.push(setTimeout(()=>d.classList.remove('play'),wait*steps.length));
+    };
+    b.hidden=!steps.length; b.onclick=play;
+    // Une seule fois tout seul, y compris après avoir fermé le jeu.
+    if(steps.length&&sig!==shown&&sig!==G.vu&&!document.hidden){ shown=sig; G.vu=sig; save(); play(); }
+  }
+  function stop(){ timers.forEach(clearTimeout); timers=[]; }
+  const PIP={1:[5],2:[3,7],3:[3,5,7],4:[1,3,7,9],5:[1,3,5,7,9],6:[1,3,4,6,7,9]};
+  const die=(v,k)=>`<span class="rvD${k?' k':''}">`+[1,2,3,4,5,6,7,8,9].map(n=>`<i${PIP[v].includes(n)?' class="on"':''}></i>`).join('')+'</span>';
+  const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  return {show,die,esc};
+})();
+// ---------- Bilan par adversaire (dans les statistiques du jeu ; le menu en fait la somme) ----------
+// list : [{name,res}] avec res = 'won', 'lost' ou 'draw'. Chaque partie n'est comptée qu'une fois.
+function bilanAdd(st,id,list){
+  st.vs=st.vs||{}; st.vsSeen=st.vsSeen||[];
+  const l=list.map(x=>({name:cleanName(x.name),res:x.res})).filter(x=>x.name);
+  if(!l.length||st.vsSeen.includes(id)) return false;
+  st.vsSeen=[...st.vsSeen,id].slice(-200);
+  l.forEach(x=>{ const v=st.vs['n:'+x.name]=st.vs['n:'+x.name]||{played:0,won:0,lost:0,draw:0}; v.played++; v[x.res]++; });
+  return true;
+}
+// Parties terminées encore enregistrées sur ce téléphone.
+function bilanHarvest(){
+  const st=loadStats(); let changed=false;
+  for(const rec of Object.values(loadGames())){
+    try{
+      const g=rec.G; if(!g.deal) continue;
+      const s=replay(g.deal,g.events||[]); if(s.phase!=='end') continue;
+      if(bilanAdd(st,g.gid+'#'+g.round,results(s,rec.role,g))) changed=true;
+    }catch(e){}
+  }
+  if(changed) store.set(STATS,JSON.stringify(st));
+}
+const pluriel=(n,w)=>`${n} ${w}${n>1?'s':''}`;
+const bilanText=(st,mot)=>Object.entries(st.vs||{}).sort((a,b)=>b[1].played-a[1].played).map(([k,v])=>`<br>${mot} ${cleanName(k.slice(2))} : ${pluriel(v.won,'victoire')}, ${pluriel(v.lost,'défaite')}${v.draw?', '+pluriel(v.draw,'égalité'):''}`).join('');
+// ---------- Tutoriel illustré (Skyjo, Yams, Codenames) ----------
+// Une étape : {title,text,html,next} ou, à la place de next, un ou plusieurs éléments [data-tap] à toucher.
+const Tuto=(()=>{
+  let o=null, at=0, ov=null;
+  function build(){
+    const s=document.createElement('style');
+    s.textContent=`#tuto{position:fixed;inset:0;z-index:75;background:rgba(2,6,23,.82);overflow:auto;padding:max(12px,env(safe-area-inset-top)) 12px 20px}
+#tuto .card{max-width:520px;margin:0 auto}#tuto .tutoTop{display:flex;justify-content:space-between;align-items:center}
+#tuto h2{font-size:19px;text-transform:none;letter-spacing:0;color:var(--text);margin:8px 0 4px}#tuto p{min-height:5.6em;margin:0 0 8px}
+#tutoArt{display:flex;flex-direction:column;align-items:center;gap:12px;min-height:170px;justify-content:center;user-select:none;-webkit-user-select:none}
+#tutoArt .tr{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap}
+#tutoArt [data-tap]{cursor:pointer;outline:3px solid #fbbf24;outline-offset:2px}#tutoArt [data-tap].did{outline-color:#22c55e;outline-style:solid}
+#tutoNext{width:100%;margin-top:12px}
+@media (prefers-reduced-motion:no-preference){#tutoArt [data-tap]:not(.did){animation:tutoHit 1s ease-in-out infinite}@keyframes tutoHit{50%{opacity:.55}}}`;
+    document.head.appendChild(s);
+    ov=document.createElement('div'); ov.id='tuto'; ov.hidden=true; ov.setAttribute('role','dialog'); ov.setAttribute('aria-modal','true'); ov.setAttribute('aria-labelledby','tutoTitle');
+    ov.innerHTML='<div class="card"><div class="tutoTop"><span class="muted" id="tutoStep"></span><button type="button" id="tutoSkip">Passer</button></div><h2 id="tutoTitle"></h2><p id="tutoText" role="status"></p><div id="tutoArt"></div><button type="button" class="main" id="tutoNext"></button></div>';
+    document.body.appendChild(ov);
+    ov.querySelector('#tutoSkip').onclick=close;
+    ov.querySelector('#tutoNext').onclick=go;
+    ov.querySelector('#tutoArt').onclick=e=>{
+      const t=e.target.closest('[data-tap]'); if(!t||t.classList.contains('did')) return;
+      if(t.dataset.tap) t.className=t.dataset.tap; if(t.dataset.txt) t.textContent=t.dataset.txt; t.classList.add('did');
+      if(!ov.querySelector('#tutoArt [data-tap]:not(.did)')) setTimeout(go,350);
+    };
+  }
+  function draw(){
+    const x=o.steps[at], q=id=>ov.querySelector('#'+id);
+    q('tutoStep').textContent=`${at+1} sur ${o.steps.length}`; q('tutoTitle').textContent=x.title; q('tutoText').textContent=x.text;
+    q('tutoArt').innerHTML=x.html; q('tutoArt').querySelectorAll('[data-tap]').forEach(n=>{ n.setAttribute('role','button'); n.tabIndex=0; n.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); n.click(); } }; });
+    q('tutoNext').hidden=!x.next; q('tutoNext').textContent=x.next||'';
+  }
+  function go(){ if(at>=o.steps.length-1){ close(); return; } at++; draw(); }
+  function open(){ if(!ov) build(); at=0; ov.hidden=false; draw(); ov.querySelector('#tutoSkip').focus(); }
+  function close(){ ov.hidden=true; try{ localStorage.setItem(o.key,'1'); }catch(e){} }
+  // S'ouvre tout seul seulement pour quelqu'un qui n'a encore rien joué ici.
+  function init(x){
+    o=x; x.button.onclick=open;
+    if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&!/[?&]tuto\b/.test(location.search)) return;
+    let seen=true; try{ seen=!![x.key,...x.played].some(k=>localStorage.getItem(k)); }catch(e){}
+    if(!seen&&!location.hash) open();
+  }
+  return {init,open};
 })();
 // ==== INVITE END
 // ==== INTERFACE ET RÉSEAU
@@ -994,7 +1298,7 @@ const store={get:k=>{try{return localStorage.getItem(k);}catch(e){return null;}}
 const SLOT=new URLSearchParams(location.search).get('slot')||'';
 const SAVE_KEY=P+'save'+(SLOT?'-'+SLOT:'');
 
-const blank=()=>({gid:null,met:false,seqOut:0,lastRecv:0,outbox:[],round:0,deal:null,events:[],rem:{me:false,opp:false},seats:2,complet:false,names:{},eps:{},recv:{},early:[],votes:{},byes:{},oppName:'',sentName:'',myPush:'',chat:[],chatNew:0,myPushKeys:false,oppKeys:null,epKeys:{},oppPush:'',box:null,p2p:null,statsDone:false,lost:false});
+const blank=()=>({gid:null,met:false,seqOut:0,lastRecv:0,outbox:[],round:0,deal:null,events:[],rem:{me:false,opp:false},seats:2,complet:false,names:{},eps:{},recv:{},early:[],votes:{},byes:{},oppName:'',sentName:'',myPush:'',chat:[],chatNew:0,nudged:0,vu:'',daily:null,myPushKeys:false,oppKeys:null,epKeys:{},oppPush:'',box:null,p2p:null,statsDone:false,lost:false});
 let G=blank(), role=null, conn=null, peer=null, online=false, helloOk=false, helloSent=false, sentUpTo=Infinity, connMet=false;
 let sel=null, view=null, held=[false,false,false,false,false], seenRoll='';
 
@@ -1092,7 +1396,7 @@ function handleMsg(m,src){
     if(three()){ G.byes[src]=true; if(G.box) G.box.byeRecv=others().every(r=>G.byes[r]); }
     else if(G.box) G.box.byeRecv=true;
   }
-  if(!before&&needsMe()) notify();
+  if(!before&&needsMe()){ notify(); Sons.play('tour'); }
   render();
 }
 // La donne de la revanche est tirée par l'autre joueur, à tour de rôle.
@@ -1279,6 +1583,8 @@ function boxErrText(e){
   if(e.name==='AbortError'||e.name==='TypeError') return 'Réseau injoignable. Vos coups sont gardés et partiront au retour du réseau.';
   return 'Erreur de la boîte aux lettres ('+e.message+').';
 }
+// Ce qu'annonce la notification envoyée avec un message.
+const pushKind=p=>{ if(p.t==='rematch') return 'rematch'; if(p.t==='setup') return 'start'; const s=state(); return s&&s.phase==='end'?'end':'turn'; };
 let BX=null;
 function boxStop(){ if(BX){ clearTimeout(BX.timer); clearTimeout(BX.retry); BX=null; } }
 async function boxStart(){
@@ -1305,7 +1611,7 @@ async function boxFlush(){
       const sealed=await boxSeal(me.key,{v:BOXV,ver:VERSION,q:e.q,a:three()?0:G.lastRecv,p:e.p,t:Date.now()},`${me.rh}|${role}|${k}`);
       if(BX!==me) return;
       await fb('PUT',`/g/${me.rh}/${role}/${k}`,sealed);
-      if(e.p.ping) pushPing(e.p.ping);
+      if(e.p.ping) pushPing(e.p.ping,pushKind(e.p));
       if(e.p.t==='chat') Chat.ping();
       if(BX!==me) return;
       G.outbox=G.outbox.filter(x=>x.q!==e.q); G.box.last=Date.now(); me.err=null; save();
@@ -1371,7 +1677,6 @@ async function boxDeleteRoom(how){
   G.box.gone=how; G.outbox=[]; boxStop(); save(); render();
   return true;
 }
-const WEEK=7*86400000;
 async function boxAfterPoll(me){
   if(BX!==me||!G.box||G.box.gone||me.err) return;
   if(G.box.byeSent&&G.box.byeRecv&&!G.outbox.length){ await boxDeleteRoom('both'); return; }
@@ -1382,16 +1687,16 @@ async function boxAfterPoll(me){
       if(BX===me&&first===null){ G.box.gone='opp'; boxStop(); save(); render(); return; }
     }catch(e){}
   }
-  if(!me.kept){ me.kept=true; if(Date.now()-(G.box.last||Date.now())>WEEK) await boxDeleteRoom('idle'); }
+  if(!me.kept){ me.kept=true; if(Date.now()-(G.box.last||Date.now())>KEEP_DAYS*86400000) await boxDeleteRoom('idle'); }
 }
-// Parties en ligne remplacées par une autre : supprimées après 7 jours sans message nouveau, à l'ouverture du jeu.
+// Parties en ligne remplacées par une autre : supprimées après 30 jours sans message nouveau, à l'ouverture du jeu.
 const ROOMS=P+'rooms';
 const rooms=()=>{ try{return JSON.parse(store.get(ROOMS))||[];}catch(e){return [];} };
 async function sweepRooms(){
   if(!BOX_URL) return;
   const keep=[];
   for(const r of rooms()){
-    if(Date.now()-r.last<=WEEK){ keep.push(r); continue; }
+    if(Date.now()-r.last<=KEEP_DAYS*86400000){ keep.push(r); continue; }
     try{
       const {rh}=await boxDerive(r.code), d=await fb('GET',`/g/${rh}`);
       const n=d?ALL.reduce((t,r)=>t+Object.keys(d[r]||{}).filter(k=>k!=='000000').length,0):0;
@@ -1434,7 +1739,7 @@ function boxRender(){
   const gone=G.box.gone;
   $('boxCodeArea').hidden=!!gone; $('boxCode').textContent=fmtCode(G.box.code);
   let stat='';
-  if(gone) stat={me:'Vous avez supprimé la partie en ligne.',both:'Partie supprimée : tout le monde a terminé.',opp:three()?'Un autre joueur a supprimé la partie en ligne.':"L'autre joueur a supprimé la partie en ligne.",idle:'Partie supprimée : plus de 7 jours sans activité.'}[gone]||'Partie supprimée.';
+  if(gone) stat={me:'Vous avez supprimé la partie en ligne.',both:'Partie supprimée : tout le monde a terminé.',opp:three()?'Un autre joueur a supprimé la partie en ligne.':"L'autre joueur a supprimé la partie en ligne.",idle:'Partie supprimée : plus de 30 jours sans activité.'}[gone]||'Partie supprimée.';
   else if(BX&&BX.err) stat=boxErrText(BX.err)+(G.outbox.length?` (${G.outbox.length} message(s) en attente)`:'');
   else if(BX&&BX.bad) stat=BX.bad;
   else if(three()&&!G.outbox.length) stat=G.deal?"Connectée. Le jeu relit la boîte tant qu'il est ouvert.":role==='host'?'Donnez le code ou le QR code aux deux autres joueurs.':'En attente du lancement par le créateur.';
@@ -1509,16 +1814,17 @@ $('btnBoxBye').onclick=async()=>{
   const s=state();
   if(!s||s.phase!=='end'){ if(await askConfirm("Abandonner et supprimer la partie en ligne ? L'autre ne pourra plus la reprendre.",'Supprimer')) await boxDeleteRoom('me'); return; }
   if(G.box.byeRecv){ await boxDeleteRoom('both'); return; }
-  G.box.byeSent=true; post({t:'bye'}); commit(); render(); showToast("La partie sera supprimée quand l'autre aura terminé, ou après 7 jours.");
+  G.box.byeSent=true; post({t:'bye'}); commit(); render(); showToast("La partie sera supprimée quand l'autre aura terminé, ou après 30 jours.");
 };
 
 // ---------- Sauvegarde, reprise, export ----------
-const PERSIST=['complet','seats','names','eps','recv','early','votes','byes','oppName','sentName','gid','met','seqOut','lastRecv','outbox','round','deal','events','rem','box','p2p','statsDone','myPush','oppPush','chat','chatNew','myPushKeys','oppKeys','epKeys'];
+const PERSIST=['complet','seats','names','eps','recv','early','votes','byes','oppName','sentName','gid','met','seqOut','lastRecv','outbox','round','deal','events','rem','box','p2p','statsDone','myPush','oppPush','chat','chatNew','nudged','vu','daily','myPushKeys','oppKeys','epKeys'];
 function save(){
   if(!role||!G.gid||G.lost) return;
   const d={}; PERSIST.forEach(k=>{d[k]=G[k];});
   const rec={version:VERSION,t:Date.now(),role,G:d};
-  if(G.box) stashDirect(); else store.del(directKey());
+  if(G.box||G.daily) stashDirect(); else store.del(directKey());
+  if(G.daily) store.set(DAILY,JSON.stringify(rec));
   if(!store.set(SAVE_KEY,JSON.stringify(rec))||!keepGame(rec)) showToast('Sauvegarde impossible dans ce navigateur.');
 }
 function loadSave(){ try{ const s=JSON.parse(store.get(SAVE_KEY)); return s&&s.G&&s.role?s:null; }catch(e){ return null; } }
@@ -1542,7 +1848,7 @@ function showResume(){
 }
 $('btnResume').onclick=()=>{ const s=loadDirect(); if(s&&s.version===VERSION){ store.set(SAVE_KEY,JSON.stringify(s)); restore(s); } };
 $('btnDropSave').onclick=async()=>{ if(await askConfirm('Supprimer la partie sauvegardée sur cet appareil ?','Supprimer')){ dropDirect(); showResume(); } };
-const exportText=()=>{ const s=loadSave()||loadDirect(); return s?JSON.stringify({app:'yams',format:1,save:s}):null; };
+const exportText=()=>{ const c=loadSave(), s=c&&!c.G.daily?c:loadDirect(); return s?JSON.stringify({app:'yams',format:1,save:s}):null; };
 async function doExport(say){
   const txt=exportText(); if(!txt){ say('Aucune partie à exporter.'); return; }
   const name='yams-sauvegarde-'+new Date().toISOString().slice(0,10)+'.json', file=new File([txt],name,{type:'application/json'});
@@ -1583,22 +1889,70 @@ $('btnImport').onclick=()=>importText($('impText').value);
 // ---------- Statistiques locales ----------
 const STATS=P+'stats';
 const loadStats=()=>Object.assign({games:0,wins:0,losses:0,draws:0,solo:0,best:{},seen:[]},(()=>{try{return JSON.parse(store.get(STATS));}catch(e){return null;}})());
+const results=(s,me,g)=>s.roles.filter(r=>r!==me).map(r=>{ const a=total(s,me), b=total(s,r); return {name:g.seats===3?(g.names||{})[r]:g.oppName,res:a>b?'won':a<b?'lost':'draw'}; });
 function recordEnd(s){
   if(G.statsDone) return;
   const id=G.gid+'#'+G.round, st=loadStats(); G.statsDone=true;
+  if(bilanAdd(st,id,results(s,role,G))) store.set(STATS,JSON.stringify(st));
   if(!st.seen.includes(id)){
     st.seen=[...st.seen,id].slice(-200);
     const mine=total(s,role), k=s.complet?'complet':'normal';
     if(s.roles.length===1) st.solo++;
     else { st.games++; st[s.winner==='draw'?'draws':s.winner===role?'wins':'losses']++; }
     if(!st.best[k]||mine>st.best[k]) st.best[k]=mine;
+    if(G.daily){
+      const c=column(s,role,'r'), a=s.sheet[role].r;
+      st.daily=st.daily||{}; if(!st.daily[G.daily]) st.daily[G.daily]={score:mine,bonus:!!c.bonus,prime:s.prime[role].r,cells:a.map(v=>v>0?1:0).join('')};
+    }
     store.set(STATS,JSON.stringify(st));
   }
   save();
 }
+// ---------- Défi du jour : les mêmes dés pour tout le monde, une grille par jour ----------
+const DAILY=P+'daily';
+const dayKey=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const jourCourt=k=>`${k.slice(8)}/${k.slice(5,7)}`;
+function loadDaily(){ try{ const s=JSON.parse(store.get(DAILY)); return s&&s.G&&s.G.daily===dayKey(new Date())&&s.version===VERSION?s:null; }catch(e){ return null; } }
+function dailyStreak(st){
+  const l=st.daily||{}, d=new Date(); if(!l[dayKey(d)]) d.setDate(d.getDate()-1);
+  let n=0; while(l[dayKey(d)]){ n++; d.setDate(d.getDate()-1); } return n;
+}
+const jours=n=>`${n} jour${n>1?'s':''}`;
+function renderDaily(){
+  const st=loadStats(), day=dayKey(new Date()), r=(st.daily||{})[day], n=dailyStreak(st), run=loadDaily();
+  $('dailyTitle').textContent=`Défi du jour · ${jourCourt(day)}`;
+  $('dailyInfo').textContent=(r?`${r.score} points.`:run&&run.G.events.length?'Grille commencée.':'Les mêmes dés pour tout le monde, une seule grille.')+(n?` Série : ${jours(n)}.`:'');
+  $('btnDaily').textContent=r?'Revoir ma grille':run&&run.G.events.length?'Continuer':'Jouer le défi';
+  $('btnDaily').hidden=!!r&&!run; $('btnDailyShare').hidden=!r;
+}
+// Texte pour Slack : une case verte par ligne remplie, noire si barrée. Rien n'y dévoile les dés.
+function dailyText(day){
+  const st=loadStats(), r=(st.daily||{})[day]; if(!r) return '';
+  const sq=t=>[...t].map(c=>c==='1'?'🟩':'⬛').join(''), n=dailyStreak(st);
+  return `🎲 Yams, défi du ${jourCourt(day)}\n${r.score} points${n?` · 🔥 ${n}`:''}\n${sq(r.cells.slice(0,6))}${r.bonus?' +35':''}\n${sq(r.cells.slice(6))}${r.prime?` +${r.prime}`:''}`;
+}
+async function dailyShare(day){
+  const t=dailyText(day); if(!t) return;
+  try{ await navigator.clipboard.writeText(t); showToast('Copié. Collez-le dans Slack.'); }
+  catch(e){ try{ await navigator.share({text:t}); }catch(_){ showToast(t); } }
+}
+$('btnDaily').onclick=async()=>{
+  const run=loadDaily(); stashDirect();
+  if(run){ store.set(SAVE_KEY,JSON.stringify(run)); restore(run); return; }
+  if((loadStats().daily||{})[dayKey(new Date())]) return;
+  await newSession('host',true);
+  G.seats=1; G.complet=false; G.daily=dayKey(new Date()); G.gid='defi-'+G.daily; deal(); showGame(); commit();
+};
+$('btnDailyShare').onclick=()=>dailyShare(dayKey(new Date()));
+$('btnEndShare').onclick=()=>{ if(G.daily) dailyShare(G.daily); };
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) renderDaily(); });
+function dailyStats(st){
+  const l=Object.values(st.daily||{}).map(x=>x.score); if(!l.length) return '';
+  return `<br>Défis du jour : ${l.length}, moyenne ${Math.round(l.reduce((a,b)=>a+b,0)/l.length)}, record ${Math.max(...l)}, série ${jours(dailyStreak(st))}`;
+}
 function renderStats(){
   const st=loadStats(), v=x=>x||'aucun';
-  $('stats').innerHTML=`<p>Parties à plusieurs : ${st.games}<br>Victoires : ${st.wins}<br>Défaites : ${st.losses}<br>Égalités : ${st.draws}<br>Parties en solo : ${st.solo}<br>Record en mode normal : ${v(st.best.normal)}<br>Record en mode complet : ${v(st.best.complet)}</p>`;
+  $('stats').innerHTML=`<p>Parties à plusieurs : ${st.games}<br>Victoires : ${st.wins}<br>Défaites : ${st.losses}<br>Égalités : ${st.draws}<br>Parties en solo : ${st.solo}<br>Record en mode normal : ${v(st.best.normal)}<br>Record en mode complet : ${v(st.best.complet)}${dailyStats(st)}${bilanText(st,'Contre')}</p>`;
 }
 $('btnStatsReset').onclick=async()=>{ if(await askConfirm('Effacer les statistiques ?','Effacer')){ store.del(STATS); renderStats(); } };
 
@@ -1621,14 +1975,14 @@ async function pushSend(endpoint,later){
   return r.json();
 }
 // to : à trois, la liste des joueurs à prévenir (tous les autres si non précisée).
-function pushPing(to){
+function pushPing(to,kind){
   if(!PUSH_URL) return;
   const list=three()?(Array.isArray(to)?to:others()).map(r=>[r,G.eps[r]]):[[null,G.oppPush]];
   const rh=BX&&BX.rh;
   list.forEach(([r,ep])=>{
     if(!ep) return;
     // Rien si ce joueur a la partie à l'écran.
-    Presence.away(rh,r||other(role)).then(a=>a&&pushSend(ep,false).then(o=>{ if(o.status!==404&&o.status!==410) return; if(r&&G.eps[r]===ep) G.eps[r]=''; else if(!r&&G.oppPush===ep) G.oppPush=''; else return; save(); })).catch(()=>{});
+    Presence.away(rh,r||other(role)).then(a=>a&&Suivi.send(ep,r?(G.epKeys||{})[r]:G.oppKeys,kind).then(o=>{ if(o.status!==404&&o.status!==410) return; if(r&&G.eps[r]===ep) G.eps[r]=''; else if(!r&&G.oppPush===ep) G.oppPush=''; else return; save(); })).catch(()=>{});
   });
 }
 // Annonce à l'autre joueur l'adresse à prévenir, seulement quand elle change.
@@ -1713,6 +2067,9 @@ function act(e){
     }
     post({t:'ev',r:G.round,e,ping});
   }
+  if(e.k==='roll') Sons.play('des');
+  else if(s.phase==='end') Sons.play(s.winner===role?'gagne':s.winner==='draw'?'bien':'perdu');
+  else { const m=s.moves[s.moves.length-1]; Sons.play(m.v+m.prime===0?'rate':m.prime||m.v>=40?'bien':'ecrit'); }
   sel=null; commit(); render();
   return true;
 }
@@ -1721,7 +2078,7 @@ function roll(){
   const s=state(); if(!s||!canRoll(s,role)) return;
   const keep=s.rolls?held.slice():NONE();
   if(keep.every(Boolean)) return;
-  const d=keep.map((k,i)=>k?s.dice[i]:1+randInt(6));
+  const d=keep.map((k,i)=>k?s.dice[i]:G.daily?dailyDie(G.daily,s.played,s.rolls,i):1+randInt(6));
   view=null; act({k:'roll',keep,d});
 }
 function choose(col,row){
@@ -1731,6 +2088,7 @@ function choose(col,row){
 $('btnRoll').onclick=roll;
 $('btnMark').onclick=()=>{ if(sel&&act({k:'mark',col:sel.col,row:sel.row})) held=NONE(); };
 $('btnRematch').onclick=()=>{
+  if(G.daily) return;
   if(solo()){ G.round++; deal(); commit(); render(); return; }
   if(G.rem.me) return;
   G.rem.me=true; post({t:'rematch',r:G.round,ping:three()?others().filter(r=>!G.votes[r]):!G.rem.opp}); commit(); maybeRematch(); render();
@@ -1745,6 +2103,13 @@ function moveText(m,s){
   const who=m.by===role?'Vous':nameOf(m.by);
   const where=NAMES[m.row]+(s.complet?` (${COLS[m.col].toLowerCase()})`:'');
   return `${who} : ${m.dice.join(' ')} → ${where}, ${m.v===0?'barré':m.v+' points'}${m.prime?', prime de 50':''}.`;
+}
+// Les lancers d'un coup, l'un après l'autre, puis la case choisie.
+function moveSteps(m,s){
+  const turns=[[]]; const x=initState(G.deal);
+  G.events.slice().sort(evOrder).forEach(e=>{ if(!apply(x,e)) return; if(e.k==='roll') turns[turns.length-1].push({d:e.d,keep:x.keep}); else turns.push([]); });
+  const l=turns[s.moves.indexOf(m)]||[], who=Revoir.esc(nameOf(m.by));
+  return l.map((r,i)=>`<b>${who}</b> ${i+1}/${l.length} ${r.d.map((v,j)=>Revoir.die(v,i>0&&r.keep[j])).join('')}`).concat(`<b>${who}</b> → ${Revoir.esc(NAMES[m.row])} : ${m.v===0?'barré':m.v}${m.prime?' + 50':''}`);
 }
 function renderDice(s){
   const mine=s.turn===role, box=$('dice'); box.textContent='';
@@ -1814,7 +2179,7 @@ function render(){
   let status;
   if(over) status=solo()?`Terminé : ${total(s,role)} points`:s.winner==='draw'?'Égalité':s.winner===role?'Victoire':'Défaite';
   else status=mine?(solo()?'Lancez, gardez, inscrivez':'À vous de jouer'):`Au tour ${de(low(s.turn))}`;
-  let sub=over?'':`${s.complet?'Mode complet · ':''}tour ${round} / ${rounds}`;
+  let sub=over?'':`${G.daily?`Défi du ${jourCourt(G.daily)} · `:''}${s.complet?'Mode complet · ':''}tour ${round} / ${rounds}`;
   if(!G.box&&!solo()&&!online&&!over) sub+=' · connexion perdue';
   $('status').textContent=status; $('sub').textContent=sub;
   $('statusCard').dataset.state=over?'over':mine?'mine':'wait';
@@ -1823,7 +2188,7 @@ function render(){
   renderTabs(s,v); renderSheet(s,v);
   const mineAt=s.moves.map(m=>m.by).lastIndexOf(role), recent=s.moves.slice(mineAt+1).filter(m=>m.by!==role).slice(-2);
   $('lastBanner').hidden=!recent.length||(mine&&s.rolls>0);
-  $('lastBanner').textContent=recent.map(m=>moveText(m,s)).join('\n');
+  if(!$('lastBanner').hidden) Revoir.show($('lastBanner'),`${G.round}.${s.moves.length}`,recent.flatMap(m=>moveSteps(m,s)),recent.map(m=>moveText(m,s)).join('\n'));
 
   $('tray').hidden=over;
   if(!over){
@@ -1840,11 +2205,25 @@ function render(){
     $('endTitle').textContent=status;
     $('endTxt').textContent=[role,...others()].map(r=>`${shown(r)} : ${total(s,r)}`).join(' · ');
     $('btnRematch').textContent=solo()?'Rejouer':G.rem.me?(three()?'En attente des autres…':"En attente de l'autre…"):G.rem.opp?"Accepter la revanche":'Revanche';
+    $('btnRematch').hidden=!!G.daily; $('btnEndShare').hidden=!G.daily;
     $('btnRematch').disabled=!solo()&&(G.rem.me||!!(G.box&&G.box.gone));
   }
   const log=$('log'); log.textContent='';
   [...s.moves].reverse().forEach(m=>log.appendChild(el('li','',moveText(m,s))));
 }
+
+// ---------- Tutoriel ----------
+const tDie=(v,x)=>`<span class="die" style="width:48px;height:48px"${x||''}>`+[1,2,3,4,5,6,7,8,9].map(k=>`<i class="${v&&PIPS[v].includes(k)?'on':''}"></i>`).join('')+'</span>';
+const tRow=l=>`<div class="tr" style="width:100%;max-width:300px">${l.map(x=>`<span style="width:48px;flex:none">${x}</span>`).join('')}</div>`;
+const tTap=c=>` data-tap="${c}"`;
+const TUTO_STEPS=[
+  {title:'Cinq dés, trois lancers',text:'À votre tour, vous lancez les dés jusqu\'à trois fois pour obtenir une bonne combinaison. Touchez « Lancer les dés ».',html:tRow([0,0,0,0,0].map(()=>tDie(0)))+`<button class="main"${tTap('main')}>Lancer les dés</button>`},
+  {title:'Gardez les bons dés',text:'Trois 5, c\'est un bon début. Touchez les trois 5 pour les garder.',html:tRow([tDie(5,tTap('die held')),tDie(2),tDie(5,tTap('die held')),tDie(1),tDie(5,tTap('die held'))])},
+  {title:'Relancez les autres',text:'Seuls les deux dés restants seront relancés. Rien n\'oblige à utiliser les trois lancers.',html:tRow([5,2,5,1,5].map(v=>tDie(v).replace('"die"',v===5?'"die held"':'"die"').replace('48px"',v===5?'48px;outline:3px solid var(--accent)"':'48px"')))+`<button class="main"${tTap('main')}>Relancer (2 restants)</button>`},
+  {title:'Inscrivez votre score',text:'Quatre 5 et un 3 : 23 points au Carré, contre 20 dans la case Cinq. Touchez la case Carré.',html:tRow([5,3,5,5,5].map(v=>tDie(v)))+`<table style="border-collapse:collapse;min-width:220px">${[['Cinq',20],['Carré',23],['Chance',23]].map(([n,v])=>`<tr><th style="text-align:left;padding:6px 10px;border:1px solid var(--line)">${n}</th><td style="padding:6px 14px;border:1px solid var(--line);text-align:center"${n==='Carré'?tTap(''):''}>${v}</td></tr>`).join('')}</table>`},
+  {title:'Une case à chaque tour',text:'Chaque tour remplit une case, même si rien ne convient : on la barre alors à 0. En haut de grille, 63 points ou plus donnent 35 points de bonus.',html:tRow([1,2,2,4,6].map(v=>tDie(v)))+'<table style="border-collapse:collapse;min-width:220px"><tr><th style="text-align:left;padding:6px 10px;border:1px solid var(--line)">Yam\'s</th><td style="padding:6px 14px;border:1px solid var(--line);text-align:center;opacity:.55;text-decoration:line-through">0</td></tr></table>',next:'Continuer'},
+  {title:'À vous de jouer',text:'Un Yam\'s, cinq dés identiques, vaut 50 points, et chaque Yam\'s suivant rapporte une prime de 50. Commencez seul, ou par le défi du jour.',html:tRow([6,6,6,6,6].map(v=>tDie(v))),next:'Terminer'},
+];
 
 // ---------- Accueil, thème, aide ----------
 document.querySelectorAll('[data-copy]').forEach(b=>{ b.onclick=async()=>{ const t=$(b.dataset.copy); try{ await navigator.clipboard.writeText(t.value); showToast('Copié.'); }catch(e){ t.select(); showToast('Sélectionnez et copiez le texte.'); } }; });
@@ -1944,12 +2323,19 @@ $('fullOpt').checked=store.get(P+'full')==='1';
 $('fullOpt').onchange=()=>store.set(P+'full',$('fullOpt').checked?'1':'0');
 $('pseudo').oninput=()=>{ store.set(PSEUDO,myName()); $('pseudoMsg').hidden=true; };
 Chat.init({pseudo:myName});
+Suivi.init({game:'yams',url:PUSH_URL,pseudo:myName,toast:showToast,games:loadGames,inGame:()=>!$('game').hidden,live:()=>online,
+  resume:rec=>resumeGame(rec.G.gid),mine:()=>{ const s=state(); return !!s&&s.phase!=='end'&&needs(s,role); },waiting:()=>{ const s=state(); if(!s||s.phase==='end'||needs(s,role)) return null;
+  const to=three()?others().filter(r=>needs(s,r)).map(r=>({name:nameOf(r),ep:G.eps[r],keys:(G.epKeys||{})[r]})):[{name:Opp(),ep:G.oppPush,keys:G.oppKeys}];
+  return {since:G.events.reduce((m,e)=>Math.max(m,e.t||0),0)||G.box.last||Date.now(),to}; }});
+Sons.init(P,$('sonOn'));
+bilanHarvest();
+Tuto.init({key:P+'tuto',played:[STATS,SAVE_KEY,gamesKey()],button:$('btnTuto'),steps:TUTO_STEPS});
 Amis.harvest();
 const amisLink=Amis.glue({game:'yams',url:PUSH_URL,msg:boxMsg,toast:showToast,pseudo:myName});
 colorPicker($('colorPick'),P,applyTheme);
 matchMedia('(prefers-color-scheme: light)').addEventListener('change',applyTheme);
 addEventListener('pageshow',e=>{ if(e.persisted){ applyTheme(); colorPicker($('colorPick'),P,applyTheme); } });
-applyTheme(); showResume(); notifInit(); renderStats(); sweepRooms(); readInvite(); gamesInit();
+applyTheme(); showResume(); notifInit(); renderDaily(); renderStats(); sweepRooms(); readInvite(); gamesInit();
 
 </script>
 </body>

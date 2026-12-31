@@ -56,3 +56,19 @@ On peut activer les notifications depuis le menu, et inviter un joueur déjà re
 
 ## Messages
 Dans une partie en ligne avec code, le bouton bulle ouvre la conversation (300 caractères par message, 100 gardés). Elle est chiffrée comme les coups et disparaît avec la partie. Les deux joueurs doivent avoir la version à jour. La notification « X vous a écrit » demande les notifications activées et le script du serveur d'envoi à jour (fichier worker.js du dépôt orapa-push).
+
+## Suivi des parties en ligne
+- Une partie sans activité est gardée 30 jours, puis supprimée. Les deux joueurs doivent avoir la version à jour : une ancienne version supprime au bout de 7 jours.
+- La notification dit qui a joué et à quel jeu, et la toucher ouvre la bonne partie. Elle demande le script du serveur d'envoi à jour (worker.js du dépôt orapa-push) et une partie ouverte une fois par chacun, notifications activées. Sinon elle reste générique.
+- Après 12 h sans coup de l'autre, un bouton « Relancer » apparaît dans la partie, une fois par jour, si l'autre a activé ses notifications.
+- Un bandeau « Nouvelle version disponible » propose de recharger quand le site a changé. Le numéro est dans la balise « build » de index.html, calculé par common/stamp.py.
+- L'icône de l'application porte une pastille avec le nombre de parties à jouer, si le téléphone le permet.
+
+## Sons, tutoriel, dernier coup
+- Sons synthétisés sur place, à couper dans Réglages. Le mode silencieux de l'iPhone les coupe aussi.
+- Tutoriel en six étapes, proposé à la première ouverture et rejouable depuis Réglages.
+- Le dernier coup de l'autre joueur se rejoue une fois à l'ouverture, puis avec le bouton ↻.
+- Les statistiques comptent les résultats par adversaire ; le menu en fait la somme dans « Bilan ».
+
+## Défi du jour
+Une grille en solo par jour. Le dé tiré à un tour, un lancer et une position donnés est le même pour tout le monde ; il dépend seulement de la date. Le résultat se copie pour Slack sans dévoiler les dés. Une partie solo ou en direct en cours est gardée à part.
