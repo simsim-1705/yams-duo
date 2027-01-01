@@ -72,3 +72,6 @@ Dans une partie en ligne avec code, le bouton bulle ouvre la conversation (300 c
 
 ## Défi du jour
 Une grille en solo par jour. Le dé tiré à un tour, un lancer et une position donnés est le même pour tout le monde ; il dépend seulement de la date. Le résultat se copie pour Slack sans dévoiler les dés. Une partie solo ou en direct en cours est gardée à part.
+
+## Trophées
+Une partie des 28 trophées communs se gagne dans ce jeu ; la liste est dans le menu. Ils comptent à partir de la première ouverture de la version qui les apporte. Un bandeau les annonce. Dans une partie en ligne, l'autre joueur reçoit la liste de vos trophées visibles et le nombre de vos trophées cachés, jamais leur nom.

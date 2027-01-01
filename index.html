@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="940a933f">
+<meta name="build" content="3dee3e24">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f172a" id="themeColor">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1289,6 +1289,108 @@ const Tuto=(()=>{
   }
   return {init,open};
 })();
+// ---------- Trophées (commun au menu et aux jeux) ----------
+// Gardés sur ce téléphone et comptés à partir de la première ouverture de cette version : rien n'est rétroactif.
+const Trophees=(()=>{
+  const KEY='menu-trophees', AMIS='menu-trophees-amis';
+  const GAMES={orapa:'Orapa Mine',yams:'Yams',skyjo:'Skyjo',codenames:'Codenames Duo',tous:'Tous les jeux'};
+  // h : caché, affiché « ??? » tant qu'il n'est pas gagné.
+  const LIST=[
+    ['o1','orapa','Premier éclat','Résoudre une énigme du jour'],
+    ['o2','orapa','Une semaine sous terre','Résoudre l\'énigme du jour 7 jours de suite'],
+    ['o3','orapa','Mineur assidu','Résoudre l\'énigme du jour 30 jours de suite'],
+    ['o4','orapa','Coup d\'œil','Résoudre une énigme en 8 actions ou moins'],
+    ['oA','orapa','Sans rien demander','Trouver la mine sans poser une seule question',1],
+    ['oB','orapa','Jamais trop tard','Trouver la mine adverse après avoir perdu',1],
+    ['oC','orapa','Trou noir','Trois rayons absorbés dans la même mine',1],
+    ['y1','yams','Yam\'s !','Obtenir un premier Yam\'s'],
+    ['y2','yams','Prime de rigueur','Atteindre le bonus de 35 points'],
+    ['y3','yams','Doublé','Deux Yam\'s dans la même grille'],
+    ['y4','yams','Colonne d\'or','250 points dans une colonne'],
+    ['yD','yams','Trop vite barré','Faire un Yam\'s après avoir barré sa case',1],
+    ['yE','yams','Du premier coup','Un Yam\'s au premier lancer',1],
+    ['yF','yams','Jour sans','Finir une grille sous 100 points',1],
+    ['s1','skyjo','Une de moins','Éliminer une colonne'],
+    ['s2','skyjo','Zéro pointé','Finir une manche à 0 point ou moins'],
+    ['s3','skyjo','Poids plume','Gagner une partie avec moins de 50 points'],
+    ['s4','skyjo','Au bon moment','Fermer une manche sans être doublé'],
+    ['sG','skyjo','Trop confiant','Fermer une manche et voir ses points doublés',1],
+    ['sH','skyjo','Grand ménage','Éliminer deux colonnes dans la même manche',1],
+    ['c1','codenames','Mission accomplie','Gagner une première partie'],
+    ['c2','codenames','Sans fausse note','Gagner sans aucune erreur'],
+    ['c3','codenames','En avance','Gagner avec au moins 2 jetons Temps restants'],
+    ['c4','codenames','Vieux complices','Gagner 10 parties'],
+    ['cI','codenames','Mauvaise rencontre','Tomber sur l\'assassin dès le premier mot',1],
+    ['cJ','codenames','Sur le fil','Gagner en mort subite',1],
+    ['tK','tous','Touche-à-tout','Jouer aux quatre jeux le même jour',1],
+    ['tL','tous','Couche-tard','Terminer une partie entre minuit et 5 h',1],
+  ].map(([id,game,name,text,h])=>({id,game,name,text,hidden:!!h}));
+  const byId=Object.fromEntries(LIST.map(t=>[t.id,t]));
+  const read=(k,d)=>{ try{ return JSON.parse(localStorage.getItem(k))||d; }catch(e){ return d; } };
+  const write=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} };
+  const jour=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  function load(){
+    const d=read(KEY,null); if(d&&d.got&&d.since) return d;
+    const n={v:1,since:jour(new Date()),got:{},wins:0,day:'',games:[]}; write(KEY,n); return n;
+  }
+  const queue=[]; let showing=false;
+  function next(){
+    if(showing||!queue.length||document.hidden) return;
+    const t=queue.shift(); showing=true;
+    const d=document.createElement('button'); d.type='button'; d.id='trophee'; d.setAttribute('role','status');
+    d.style.cssText='position:fixed;left:12px;right:12px;top:max(12px,env(safe-area-inset-top));z-index:90;max-width:420px;height:auto;margin:0 auto;display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:16px;text-align:left;background:linear-gradient(135deg,#3a2a05,#7a5a12);color:#fff;border:2px solid #fbbf24;box-shadow:0 8px 24px rgba(0,0,0,.45);font-weight:400';
+    const i=document.createElement('span'), b=document.createElement('span'), n=document.createElement('strong'), x=document.createElement('span');
+    i.textContent='🏆'; i.style.fontSize='28px'; i.setAttribute('aria-hidden','true');
+    n.textContent=(t.hidden?'Trophée caché : ':'Trophée : ')+t.name; n.style.display='block'; x.textContent=t.text; x.style.cssText='font-size:14px;opacity:.9';
+    b.append(n,x); d.append(i,b); document.body.appendChild(d);
+    if(typeof Sons!=='undefined') setTimeout(()=>Sons.play('gagne'),600);
+    const end=()=>{ if(!showing||!d.isConnected) return; d.remove(); showing=false; next(); };
+    d.onclick=end; setTimeout(end,5000);
+  }
+  document.addEventListener('visibilitychange',next);
+  function win(id){
+    const d=load(); if(!byId[id]||d.got[id]) return;
+    d.got[id]=Date.now(); write(KEY,d); queue.push(byId[id]); next();
+  }
+  // Une action dans un jeu, aujourd'hui.
+  function played(game){
+    const d=load(), t=jour(new Date());
+    if(d.day===t&&d.games.includes(game)) return;
+    if(d.day!==t){ d.day=t; d.games=[]; }
+    d.games.push(game); write(KEY,d);
+    if(d.games.length===4) win('tK');
+  }
+  // Fin d'une partie, à l'heure du dernier coup.
+  function ended(t){ if(new Date(t||Date.now()).getHours()<5) win('tL'); }
+  function victory(){ const d=load(); d.wins=(d.wins||0)+1; write(KEY,d); if(d.wins>=10) win('c4'); }
+  // Jours de suite, sans remonter avant le début du comptage.
+  function streak(has){
+    const since=load().since, d=new Date(); let n=0;
+    if(!has(jour(d))) d.setDate(d.getDate()-1);
+    while(jour(d)>=since&&has(jour(d))){ n++; d.setDate(d.getDate()-1); }
+    return n;
+  }
+  // Ce que voient les adversaires : la liste des visibles, et seulement le nombre des cachés.
+  function mine(){
+    const g=Object.keys(load().got).filter(id=>byId[id]);
+    return {l:g.filter(id=>!byId[id].hidden).sort(),h:g.filter(id=>byId[id].hidden).length};
+  }
+  function receive(m,name){
+    name=String(name||'').replace(/[\u0000-\u001f\u007f<>]/g,'').trim().slice(0,20); if(!name) return;
+    const l=(Array.isArray(m.l)?m.l:[]).filter(id=>byId[id]&&!byId[id].hidden), h=Math.min(LIST.length,Math.max(0,m.h|0)), all=read(AMIS,{});
+    all['n:'+name.toLocaleLowerCase('fr')]={name,l:[...new Set(l)],h,t:Date.now()}; write(AMIS,all);
+  }
+  // Dans un jeu : envoie mes trophées aux autres joueurs d'une partie en ligne quand ils ont changé.
+  function share(ready){
+    setInterval(()=>{
+      if(!ready()) return;
+      const x=mine(), sig=x.l.join()+'|'+x.h; if(sig==='|0'||sig===G.troSent) return;
+      G.troSent=sig; post({t:'tro',l:x.l,h:x.h}); commit();
+    },2000);
+  }
+  const friends=()=>Object.values(read(AMIS,{})).sort((a,b)=>(b.l.length+b.h)-(a.l.length+a.h));
+  return {LIST,GAMES,byId,load,win,played,ended,victory,streak,mine,receive,share,friends};
+})();
 // ==== INVITE END
 // ==== INTERFACE ET RÉSEAU
 const $=id=>document.getElementById(id);
@@ -1298,7 +1400,7 @@ const store={get:k=>{try{return localStorage.getItem(k);}catch(e){return null;}}
 const SLOT=new URLSearchParams(location.search).get('slot')||'';
 const SAVE_KEY=P+'save'+(SLOT?'-'+SLOT:'');
 
-const blank=()=>({gid:null,met:false,seqOut:0,lastRecv:0,outbox:[],round:0,deal:null,events:[],rem:{me:false,opp:false},seats:2,complet:false,names:{},eps:{},recv:{},early:[],votes:{},byes:{},oppName:'',sentName:'',myPush:'',chat:[],chatNew:0,nudged:0,vu:'',daily:null,myPushKeys:false,oppKeys:null,epKeys:{},oppPush:'',box:null,p2p:null,statsDone:false,lost:false});
+const blank=()=>({gid:null,met:false,seqOut:0,lastRecv:0,outbox:[],round:0,deal:null,events:[],rem:{me:false,opp:false},seats:2,complet:false,names:{},eps:{},recv:{},early:[],votes:{},byes:{},oppName:'',sentName:'',myPush:'',chat:[],chatNew:0,nudged:0,troSent:'',vu:'',daily:null,myPushKeys:false,oppKeys:null,epKeys:{},oppPush:'',box:null,p2p:null,statsDone:false,lost:false});
 let G=blank(), role=null, conn=null, peer=null, online=false, helloOk=false, helloSent=false, sentUpTo=Infinity, connMet=false;
 let sel=null, view=null, held=[false,false,false,false,false], seenRoll='';
 
@@ -1389,6 +1491,7 @@ function handleMsg(m,src){
     if(three()) G.votes[src]=true;
     G.rem.opp=true; maybeRematch();
   } else if(m.t==='name'){ if(three()) G.names[src]=cleanName(m.name); else G.oppName=cleanName(m.name);
+  } else if(m.t==='tro'){ Trophees.receive(m,three()?G.names[src]:G.oppName);
   } else if(m.t==='chat'){ Chat.receive(m,src);
   } else if(m.t==='push'){ const ep=typeof m.ep==='string'&&m.ep.length<1000&&m.ep.startsWith('https://')?m.ep:'';
     if(three()){ G.eps[src]=ep; G.epKeys=Object.assign({},G.epKeys,{[src]:m.k||null}); } else { G.oppPush=ep; G.oppKeys=m.k||null; }
@@ -1818,7 +1921,7 @@ $('btnBoxBye').onclick=async()=>{
 };
 
 // ---------- Sauvegarde, reprise, export ----------
-const PERSIST=['complet','seats','names','eps','recv','early','votes','byes','oppName','sentName','gid','met','seqOut','lastRecv','outbox','round','deal','events','rem','box','p2p','statsDone','myPush','oppPush','chat','chatNew','nudged','vu','daily','myPushKeys','oppKeys','epKeys'];
+const PERSIST=['complet','seats','names','eps','recv','early','votes','byes','oppName','sentName','gid','met','seqOut','lastRecv','outbox','round','deal','events','rem','box','p2p','statsDone','myPush','oppPush','chat','chatNew','nudged','troSent','vu','daily','myPushKeys','oppKeys','epKeys'];
 function save(){
   if(!role||!G.gid||G.lost) return;
   const d={}; PERSIST.forEach(k=>{d[k]=G[k];});
@@ -1893,6 +1996,8 @@ const results=(s,me,g)=>s.roles.filter(r=>r!==me).map(r=>{ const a=total(s,me), 
 function recordEnd(s){
   if(G.statsDone) return;
   const id=G.gid+'#'+G.round, st=loadStats(); G.statsDone=true;
+  if(total(s,role)<100) Trophees.win('yF');
+  Trophees.ended(G.events.reduce((m,e)=>Math.max(m,e.t||0),0));
   if(bilanAdd(st,id,results(s,role,G))) store.set(STATS,JSON.stringify(st));
   if(!st.seen.includes(id)){
     st.seen=[...st.seen,id].slice(-200);
@@ -2053,8 +2158,22 @@ document.addEventListener('visibilitychange',()=>{
 window.addEventListener('online',()=>{ boxFlush(); boxPoll(); });
 
 // ---------- Actions ----------
+// Trophées gagnés par ce coup (pre : la colonne avant le coup).
+function trophees(e,s,pre){
+  Trophees.played('yams');
+  if(e.k==='roll'){ if(s.rolls===1&&isYams(s.dice)) Trophees.win('yE'); return; }
+  const m=s.moves[s.moves.length-1], now=column(s,role,m.col), yam=x=>x.by===role&&isYams(x.dice)&&x.v+x.prime>0;
+  if(yam(m)){
+    Trophees.win('y1');
+    if(s.moves.filter(yam).length>=2) Trophees.win('y3');
+    if(s.cols.some(c=>s.sheet[role][c][YAMS]===0)) Trophees.win('yD');
+  }
+  if(now.bonus&&!pre.bonus) Trophees.win('y2');
+  if(now.score>=250&&pre.score<250) Trophees.win('y4');
+}
 function act(e){
   const s=state(); if(!s||G.lost) return false;
+  const pre=e.k==='mark'&&s.cols.includes(e.col)?column(s,role,e.col):null;
   Object.assign(e,{by:role,n:1+G.events.reduce((m,x)=>Math.max(m,x.n),0),t:Date.now()});
   if(!apply(s,e)) return false;
   G.events.push(e);
@@ -2067,6 +2186,7 @@ function act(e){
     }
     post({t:'ev',r:G.round,e,ping});
   }
+  trophees(e,s,pre);
   if(e.k==='roll') Sons.play('des');
   else if(s.phase==='end') Sons.play(s.winner===role?'gagne':s.winner==='draw'?'bien':'perdu');
   else { const m=s.moves[s.moves.length-1]; Sons.play(m.v+m.prime===0?'rate':m.prime||m.v>=40?'bien':'ecrit'); }
@@ -2329,6 +2449,8 @@ Suivi.init({game:'yams',url:PUSH_URL,pseudo:myName,toast:showToast,games:loadGam
   return {since:G.events.reduce((m,e)=>Math.max(m,e.t||0),0)||G.box.last||Date.now(),to}; }});
 Sons.init(P,$('sonOn'));
 bilanHarvest();
+Trophees.load();
+Trophees.share(()=>!solo()&&!$('game').hidden&&!!myName()&&!G.lost&&(G.box?!G.box.gone:online)&&!!state()&&state().phase!=='end');
 Tuto.init({key:P+'tuto',played:[STATS,SAVE_KEY,gamesKey()],button:$('btnTuto'),steps:TUTO_STEPS});
 Amis.harvest();
 const amisLink=Amis.glue({game:'yams',url:PUSH_URL,msg:boxMsg,toast:showToast,pseudo:myName});
